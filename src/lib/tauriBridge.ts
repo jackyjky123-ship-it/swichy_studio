@@ -62,10 +62,11 @@ declare global {
 }
 
 export function isTauriRuntime(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.__TAURI_INTERNALS__ !== "undefined"
-  );
+  if (typeof window === "undefined") return false;
+  const internals = window.__TAURI_INTERNALS__ as
+    | { invoke?: unknown }
+    | undefined;
+  return typeof internals?.invoke === "function";
 }
 
 export function convertFileSrc(filePath: string): string {
@@ -79,7 +80,11 @@ export function convertFileSrc(filePath: string): string {
   ) {
     return filePath;
   }
-  if (isTauriRuntime()) {
+  const internals =
+    typeof window !== "undefined"
+      ? (window.__TAURI_INTERNALS__ as { convertFileSrc?: unknown } | undefined)
+      : undefined;
+  if (typeof internals?.convertFileSrc === "function") {
     return tauriConvertFileSrc(filePath);
   }
   return filePath;
@@ -328,13 +333,24 @@ export async function exportVideo(request: ExportRequest): Promise<string> {
 // --- AI Desktop Agent & PTY IPC Commands ---
 
 export async function detectAiProviders(
-  customPaths?: Record<string, string>
+  customPaths?: Partial<Record<AiProviderId, string>> | Record<string, string>
 ): Promise<AiProviderInfo[]> {
   if (!isTauriRuntime()) {
     return defaultMockProviders();
   }
+  const normalizedPaths = customPaths
+    ? Object.fromEntries(
+        Object.entries(customPaths).filter(
+          (entry): entry is [string, string] =>
+            typeof entry[1] === "string" && entry[1].trim().length > 0
+        )
+      )
+    : null;
   return tauriInvoke<AiProviderInfo[]>(IPC_COMMANDS.DETECT_AI_PROVIDERS, {
-    customPaths: customPaths ?? null,
+    customPaths:
+      normalizedPaths && Object.keys(normalizedPaths).length > 0
+        ? normalizedPaths
+        : null,
   });
 }
 

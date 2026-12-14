@@ -9,7 +9,7 @@
 ## Master Progress Checklist (13 Tasks / 4 Waves)
 
 ### Wave 0 — Foundation Gate (Sequential)
-- [ ] **Task 1:** Project Scaffold, Tauri v2 Config & Canonical Data Contracts
+- [x] **Task 1:** Project Scaffold, Tauri v2 Config & Canonical Data Contracts
 
 ### Wave 1 — Core Backend & Frontend Engines (6 Parallel Agents)
 - [ ] **Task 2:** Rust Project Workspace & Bidirectional File Watcher
