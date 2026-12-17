@@ -12,7 +12,7 @@
 - [x] **Task 1:** Project Scaffold, Tauri v2 Config & Canonical Data Contracts
 
 ### Wave 1 — Core Backend & Frontend Engines (6 Parallel Agents)
-- [ ] **Task 2:** Rust Project Workspace & Bidirectional File Watcher
+- [x] **Task 2:** Rust Project Workspace & Bidirectional File Watcher
 - [ ] **Task 3:** Rust Media Engine (FFprobe, Waveforms, Reference Video & FFmpeg Export)
 - [ ] **Task 4:** Rust AI Desktop Agent Bridge (`Claude Code`, `Codex`, `Antigravity`, `OpenCode`) & Interactive PTY Terminal
 - [ ] **Task 5:** Rust Gemini 3.8 TTS Free-Tier Service
@@ -93,10 +93,10 @@ Implement local project folder creation, opening, atomic `project.json` persiste
 - `create_project` scaffolds `assets/{a-cut,b-cut,voice,refs}/`, `motion/`, `templates/`, and `.ai-editor/AGENT_GUIDE.md`.
 
 ### Steps
-- [ ] Write unit tests in `workspace.rs` and `watcher.rs` (atomic save, path traversal guard, watcher suppression vs external edit).
-- [ ] Implement `workspace.rs` and `watcher.rs`.
-- [ ] Export Tauri command wrappers in `project/mod.rs`.
-- [ ] Run `cd src-tauri && cargo test project::` and confirm 100% pass.
+- [x] Write unit tests in `workspace.rs` and `watcher.rs` (atomic save, path traversal guard, watcher suppression vs external edit).
+- [x] Implement `workspace.rs` and `watcher.rs`.
+- [x] Export Tauri command wrappers in `project/mod.rs`.
+- [x] Run `cd src-tauri && cargo test project::` and confirm 100% pass.
 
 ---
 

@@ -505,7 +505,10 @@ mod tests {
             frame_paths: vec![".ai-editor/reference_frames/ref_1_01.jpg".to_string()],
         };
         let ref_val = serde_json::to_value(&ref_vid).unwrap();
-        assert_eq!(ref_val["framePaths"][0], ".ai-editor/reference_frames/ref_1_01.jpg");
+        assert_eq!(
+            ref_val["framePaths"][0],
+            ".ai-editor/reference_frames/ref_1_01.jpg"
+        );
         assert_eq!(
             serde_json::from_value::<ReferenceVideoInfo>(ref_val).unwrap(),
             ref_vid
