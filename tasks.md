@@ -13,11 +13,11 @@
 
 ### Wave 1 — Core Backend & Frontend Engines (6 Parallel Agents)
 - [x] **Task 2:** Rust Project Workspace & Bidirectional File Watcher
-- [ ] **Task 3:** Rust Media Engine (FFprobe, Waveforms, Reference Video & FFmpeg Export)
-- [ ] **Task 4:** Rust AI Desktop Agent Bridge (`Claude Code`, `Codex`, `Antigravity`, `OpenCode`) & Interactive PTY Terminal
-- [ ] **Task 5:** Rust Gemini 3.8 TTS Free-Tier Service
-- [ ] **Task 6:** Frontend Timeline Math, Keyframe Engine, Magnet Snapping & Undo/Redo Store
-- [ ] **Task 7:** Canvas2D Motion Graphics Sandbox & 6 Built-In Reusable Templates
+- [x] **Task 3:** Rust Media Engine (FFprobe, Waveforms, Reference Video & FFmpeg Export)
+- [x] **Task 4:** Rust AI Desktop Agent Bridge (`Claude Code`, `Codex`, `Antigravity`, `OpenCode`) & Interactive PTY Terminal
+- [x] **Task 5:** Rust Gemini 3.8 TTS Free-Tier Service
+- [x] **Task 6:** Frontend Timeline Math, Keyframe Engine, Magnet Snapping & Undo/Redo Store
+- [x] **Task 7:** Canvas2D Motion Graphics Sandbox & 6 Built-In Reusable Templates
 
 ### Wave 2 — Studio UI Panels (5 Parallel Agents)
 - [ ] **Task 8:** Left Panel — Live AI Terminal (`xterm.js`) & Motion Code Viewer
@@ -119,10 +119,10 @@ Build the Rust FFmpeg/FFprobe media pipeline: probing imported footage/audio, ge
 - Tested helpers: `compute_peaks_from_pcm_i16`, `build_ffmpeg_export_args`
 
 ### Steps
-- [ ] Write unit tests for fractional FPS parsing, PCM peak bucketing (200 buckets), and FFmpeg `filter_complex` argument generation (A-cut, B-cut, Voice audio mix, optional overlay PNG sequence).
-- [ ] Implement `probe.rs`, `waveform.rs`, `reference.rs`, and `ffmpeg.rs`.
-- [ ] Add live local `ffmpeg` synthetic 1-second clip integration test proving probe + waveform + reference storyboard + MP4 export work end-to-end.
-- [ ] Run `cd src-tauri && cargo test media:: export::` and confirm 100% pass.
+- [x] Write unit tests for fractional FPS parsing, PCM peak bucketing (200 buckets), and FFmpeg `filter_complex` argument generation (A-cut, B-cut, Voice audio mix, optional overlay PNG sequence).
+- [x] Implement `probe.rs`, `waveform.rs`, `reference.rs`, and `ffmpeg.rs`.
+- [x] Add live local `ffmpeg` synthetic 1-second clip integration test proving probe + waveform + reference storyboard + MP4 export work end-to-end.
+- [x] Run `cd src-tauri && cargo test media:: export::` and confirm 100% pass.
 
 ---
 
@@ -157,9 +157,9 @@ Connect directly to local desktop AI coding agents (**Claude Code**, **Codex**, 
 - `.ai-editor/CONTEXT.md` injects timeline snapshot, playhead, selected clip, templates, and reference video storyboard frame paths.
 
 ### Steps
-- [ ] Write unit tests for all 4 CLI arg builders, `CONTEXT.md` builder, NDJSON stream parser, and PTY spawn/write/read/kill lifecycle.
-- [ ] Implement `providers.rs`, `context_builder.rs`, `pty_manager.rs`, `dispatcher.rs`, and `agents/mod.rs`.
-- [ ] Run `cd src-tauri && cargo test agents::` and confirm 100% pass.
+- [x] Write unit tests for all 4 CLI arg builders, `CONTEXT.md` builder, NDJSON stream parser, and PTY spawn/write/read/kill lifecycle.
+- [x] Implement `providers.rs`, `context_builder.rs`, `pty_manager.rs`, `dispatcher.rs`, and `agents/mod.rs`.
+- [x] Run `cd src-tauri && cargo test agents::` and confirm 100% pass.
 
 ---
 
@@ -188,9 +188,9 @@ Implement native Rust speech synthesis for the **Speech** button using the Gemin
 - HTTP `429` returns structured `RATE_LIMITED:<secs>:<msg>` error; API key resolves from `~/.config/cutcode-studio/secrets.json` (`0600`) or `GEMINI_API_KEY`.
 
 ### Steps
-- [ ] Write unit tests for `chunk_script`, `stitch_wav_chunks` + `extract_wav_peaks`, SHA-256 cache & quota counter, and Interactions JSON / `429` parsing.
-- [ ] Implement `chunker.rs`, `wav_stitcher.rs`, `quota_cache.rs`, `gemini_client.rs`, and `tts/mod.rs`.
-- [ ] Run `cd src-tauri && cargo test tts::` and confirm 100% pass offline.
+- [x] Write unit tests for `chunk_script`, `stitch_wav_chunks` + `extract_wav_peaks`, SHA-256 cache & quota counter, and Interactions JSON / `429` parsing.
+- [x] Implement `chunker.rs`, `wav_stitcher.rs`, `quota_cache.rs`, `gemini_client.rs`, and `tts/mod.rs`.
+- [x] Run `cd src-tauri && cargo test tts::` and confirm 100% pass offline.
 
 ---
 
@@ -219,9 +219,9 @@ Build the pure TypeScript NLE editing engine (keyframe interpolation across 5 ea
 - Deleting a clip prunes stale `selectedClipIds` and `selectedKeyframe`.
 
 ### Steps
-- [ ] Write failing Vitest suites for `keyframes.ts`, `timelineOps.ts`, `magnet.ts`, and `useEditorStore.ts`.
-- [ ] Implement all 4 modules.
-- [ ] Run `npx vitest run src/engine src/store` and confirm 100% pass.
+- [x] Write failing Vitest suites for `keyframes.ts`, `timelineOps.ts`, `magnet.ts`, and `useEditorStore.ts`.
+- [x] Implement all 4 modules.
+- [x] Run `npx vitest run src/engine src/store` and confirm 100% pass.
 
 ---
 
@@ -251,9 +251,9 @@ Build the hot-reloading, error-isolated Canvas2D runtime (`sucrase` TS transpile
 - Runtime exceptions inside `render(ctx, state)` are caught with guaranteed `ctx.restore()` and draw an inline diagnostic error box (`drawMotionErrorBadge`).
 
 ### Steps
-- [ ] Write failing Vitest tests for valid TS compilation, syntax/runtime error recovery, and compiling/rendering all 6 templates at `progress = 0, 0.5, 1.0`.
-- [ ] Implement `motionRunner.ts`, `builtinTemplates.ts`, and `agentGuide.ts`.
-- [ ] Run `npx vitest run src/engine/__tests__/motionRunner.test.ts src/templates` and confirm 100% pass.
+- [x] Write failing Vitest tests for valid TS compilation, syntax/runtime error recovery, and compiling/rendering all 6 templates at `progress = 0, 0.5, 1.0`.
+- [x] Implement `motionRunner.ts`, `builtinTemplates.ts`, and `agentGuide.ts`.
+- [x] Run `npx vitest run src/engine/__tests__/motionRunner.test.ts src/templates` and confirm 100% pass.
 
 ---
 

@@ -1,0 +1,228 @@
+import { describe, expect, it } from "vitest";
+import {
+  computeMagneticSnap,
+  pixelThresholdToSeconds,
+  type MagneticSnapOptions,
+} from "../magnet";
+import {
+  DEFAULT_CLIP_TRANSFORM,
+  type Clip,
+} from "../../types/project";
+
+function makeClip(
+  id: string,
+  timelineStart: number,
+  duration: number
+): Clip {
+  return {
+    id,
+    trackId: "track-bcut",
+    kind: "b_cut",
+    name: id,
+    timelineStart,
+    duration,
+    sourceIn: 0,
+    transform: { ...DEFAULT_CLIP_TRANSFORM },
+    volume: 1,
+  };
+}
+
+function baseOptions(
+  overrides: Partial<MagneticSnapOptions> = {}
+): MagneticSnapOptions {
+  return {
+    clipId: "dragged",
+    originalStart: 5,
+    delta: 0,
+    duration: 2,
+    clips: [],
+    playheadTime: null,
+    threshold: 0.25,
+    ...overrides,
+  };
+}
+
+describe("computeMagneticSnap", () => {
+  it("snaps dragged start edge to the playhead", () => {
+    const result = computeMagneticSnap(
+      baseOptions({ originalStart: 5, delta: 2.9, playheadTime: 8 })
+    );
+    expect(result.snapped).toBe(true);
+    expect(result.edge).toBe("start");
+    expect(result.targetType).toBe("playhead");
+    expect(result.guideTime).toBe(8);
+    expect(result.start).toBeCloseTo(8, 9);
+    expect(result.delta).toBeCloseTo(3, 9);
+    expect(result.guides).toHaveLength(1);
+  });
+
+  it("snaps dragged end edge to the playhead", () => {
+    const result = computeMagneticSnap(
+      baseOptions({
+        originalStart: 5,
+        delta: 2,
+        duration: 2,
+        playheadTime: 9.1,
+      })
+    );
+    expect(result.snapped).toBe(true);
+    expect(result.edge).toBe("end");
+    expect(result.targetType).toBe("playhead");
+    expect(result.start).toBeCloseTo(7.1, 9);
+  });
+
+  it("snaps to neighbor clip start and end edges", () => {
+    const neighbor = makeClip("neighbor", 10, 4);
+    const toStart = computeMagneticSnap(
+      baseOptions({
+        originalStart: 5,
+        delta: 4.9,
+        clips: [neighbor],
+      })
+    );
+    expect(toStart.snapped).toBe(true);
+    expect(toStart.targetType).toBe("clipStart");
+    expect(toStart.targetClipId).toBe("neighbor");
+    expect(toStart.guideTime).toBe(10);
+    expect(toStart.start).toBeCloseTo(10, 9);
+
+    const toEnd = computeMagneticSnap(
+      baseOptions({
+        originalStart: 5,
+        delta: 7,
+        duration: 2,
+        clips: [neighbor],
+      })
+    );
+    // end edge at 5+7+2 = 14 -> neighbor end 14
+    expect(toEnd.snapped).toBe(true);
+    expect(toEnd.edge).toBe("end");
+    expect(toEnd.targetType).toBe("clipEnd");
+    expect(toEnd.targetClipId).toBe("neighbor");
+    expect(toEnd.start).toBeCloseTo(12, 9);
+  });
+
+  it("snaps to 0.0s", () => {
+    const result = computeMagneticSnap(
+      baseOptions({ originalStart: 0.2, delta: -0.1 })
+    );
+    expect(result.snapped).toBe(true);
+    expect(result.targetType).toBe("zero");
+    expect(result.guideTime).toBe(0);
+    expect(result.start).toBeCloseTo(0, 9);
+    expect(result.delta).toBeCloseTo(-0.2, 9);
+  });
+
+  it("does not snap to itself when its own edge is the only candidate", () => {
+    const dragged = makeClip("dragged", 5, 2);
+    const result = computeMagneticSnap(
+      baseOptions({
+        clipId: "dragged",
+        originalStart: 5,
+        delta: 0.02,
+        clips: [dragged],
+        threshold: 0.1,
+        snapToZero: false,
+      })
+    );
+    expect(result.snapped).toBe(false);
+    expect(result.delta).toBe(0.02);
+    expect(result.start).toBeCloseTo(5.02, 9);
+  });
+
+  it("ignores other clips and does not snap to own edges even in clip list", () => {
+    const dragged = makeClip("dragged", 5, 2);
+    const result = computeMagneticSnap(
+      baseOptions({
+        clipId: "dragged",
+        originalStart: 5,
+        delta: 0.01,
+        clips: [dragged],
+        threshold: 1,
+        snapToZero: false,
+      })
+    );
+    // If it snapped to itself, delta would become 0 and snapped true.
+    expect(result.snapped).toBe(false);
+    expect(result.delta).toBe(0.01);
+  });
+
+  it("chooses the nearest candidate when multiple are within threshold", () => {
+    const neighbor = makeClip("neighbor", 10, 2);
+    const result = computeMagneticSnap(
+      baseOptions({
+        originalStart: 5,
+        delta: 4.8, // start at 9.8; neighbor start 10 (dist .2), playhead 9.9 (dist .1)
+        clips: [neighbor],
+        playheadTime: 9.9,
+        threshold: 0.5,
+      })
+    );
+    expect(result.targetType).toBe("playhead");
+    expect(result.guideTime).toBe(9.9);
+    expect(result.start).toBeCloseTo(9.9, 9);
+  });
+
+  it("returns the original delta and no guides when nothing is within threshold", () => {
+    const neighbor = makeClip("neighbor", 20, 2);
+    const result = computeMagneticSnap(
+      baseOptions({
+        originalStart: 5,
+        delta: 1.234,
+        clips: [neighbor],
+        playheadTime: 12,
+        threshold: 0.1,
+      })
+    );
+    expect(result.snapped).toBe(false);
+    expect(result.delta).toBe(1.234);
+    expect(result.start).toBeCloseTo(6.234, 9);
+    expect(result.edge).toBeNull();
+    expect(result.guideTime).toBeNull();
+    expect(result.targetType).toBeNull();
+    expect(result.guides).toEqual([]);
+  });
+
+  it("respects the threshold boundary", () => {
+    const atThreshold = computeMagneticSnap(
+      baseOptions({
+        originalStart: 5,
+        delta: 0.25,
+        playheadTime: 5.5,
+        threshold: 0.25,
+      })
+    );
+    expect(atThreshold.snapped).toBe(true);
+    expect(atThreshold.start).toBeCloseTo(5.5, 9);
+
+    const outside = computeMagneticSnap(
+      baseOptions({
+        originalStart: 5,
+        delta: 0.8,
+        playheadTime: 5.5,
+        threshold: 0.25,
+        snapToZero: false,
+      })
+    );
+    expect(outside.snapped).toBe(false);
+  });
+
+  it("can disable zero snapping", () => {
+    const result = computeMagneticSnap(
+      baseOptions({
+        originalStart: 0.1,
+        delta: 0,
+        snapToZero: false,
+      })
+    );
+    expect(result.snapped).toBe(false);
+  });
+});
+
+describe("pixelThresholdToSeconds", () => {
+  it("converts pixels to seconds using zoom and guards invalid zoom", () => {
+    expect(pixelThresholdToSeconds(12, 120)).toBeCloseTo(0.1, 9);
+    expect(pixelThresholdToSeconds(10, 0)).toBe(0);
+    expect(pixelThresholdToSeconds(10, -5)).toBe(0);
+  });
+});
