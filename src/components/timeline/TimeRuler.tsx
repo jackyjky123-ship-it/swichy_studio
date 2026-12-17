@@ -4,7 +4,7 @@ import type {
   MouseEvent as ReactMouseEvent,
 } from "react";
 
-export const TIME_RULER_HEIGHT = 32;
+export const TIME_RULER_HEIGHT = 26;
 
 const TICK_STEPS = [
   0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1200, 3600,
@@ -172,11 +172,12 @@ export function TimeRuler({
           <span
             className="pointer-events-none absolute select-none tabular-nums"
             style={{
-              left: t * safeZoom + 4,
+              left: t === 0 ? 8 : t * safeZoom + 4,
               top: 4,
+              transform: "translateX(0)",
               fontFamily: "var(--font-mono)",
-              fontSize: 9,
-              lineHeight: "12px",
+              fontSize: 11,
+              lineHeight: "14px",
               color: "var(--text-muted)",
             }}
           >

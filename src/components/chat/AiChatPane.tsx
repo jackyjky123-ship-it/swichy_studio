@@ -21,7 +21,6 @@ import {
   Settings,
   Sparkles,
   Square,
-  Upload,
   Wrench,
   X,
 } from "lucide-react";
@@ -251,13 +250,13 @@ function TranscriptRow({
           }}
         >
           <div
-            className="mb-0.5 flex items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider"
+            className="mb-0.5 flex items-center justify-between gap-2 text-[11px] font-semibold"
             style={{ color: "var(--text-muted)" }}
           >
             <span>You</span>
             {entry.referenceVideo ? (
               <span
-                className="flex max-w-[160px] items-center gap-1 truncate normal-case tracking-normal"
+                className="flex max-w-[160px] items-center gap-1 truncate font-normal"
                 title={entry.referenceVideo.sourcePath}
               >
                 <Film className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -266,7 +265,7 @@ function TranscriptRow({
             ) : null}
           </div>
           <p
-            className="whitespace-pre-wrap break-words text-xs leading-relaxed"
+            className="whitespace-pre-wrap break-words text-[13px] leading-relaxed"
             style={{ color: "var(--text-primary)" }}
           >
             {entry.content}
@@ -303,7 +302,7 @@ function TranscriptRow({
 
   return (
     <div
-      className="rounded-lg border px-2.5 py-2"
+      className="rounded-[var(--radius-md)] border px-2.5 py-2"
       style={{
         backgroundColor: "var(--bg-surface)",
         borderColor: "var(--border-subtle)",
@@ -311,13 +310,13 @@ function TranscriptRow({
     >
       <div className="mb-1 flex items-center justify-between gap-2">
         <span
-          className="truncate text-[10px] font-semibold uppercase tracking-wider"
+          className="truncate text-[11px] font-semibold"
           style={{ color: "var(--track-motion)" }}
         >
           {providerLabelFor(entry.providerId, providers)}
         </span>
         <span
-          className="shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide"
+          className="shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-medium"
           style={{ backgroundColor: "var(--bg-elevated)", color: statusColor }}
         >
           {statusLabel}
@@ -325,7 +324,7 @@ function TranscriptRow({
       </div>
 
       <p
-        className="whitespace-pre-wrap break-words text-xs leading-relaxed"
+        className="whitespace-pre-wrap break-words text-[13px] leading-relaxed"
         style={{ color: "var(--text-primary)" }}
       >
         {entry.content || fallbackContent}
@@ -339,7 +338,7 @@ function TranscriptRow({
           {entry.toolNames.map((tool) => (
             <span
               key={tool.id}
-              className="inline-flex max-w-full items-center gap-1 rounded border px-1.5 py-0.5 text-[10px]"
+              className="inline-flex max-w-full items-center gap-1 rounded-[var(--radius-sm)] border px-1.5 py-0.5 text-[11px]"
               style={{
                 backgroundColor: "var(--bg-elevated)",
                 borderColor: "var(--border-subtle)",
@@ -361,7 +360,7 @@ function TranscriptRow({
           {entry.filePaths.map((file) => (
             <span
               key={file.id}
-              className="inline-flex max-w-full items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px]"
+              className="inline-flex max-w-full items-center gap-1 rounded-[var(--radius-sm)] border px-1.5 py-0.5 font-mono text-[11px]"
               style={{
                 backgroundColor: "var(--bg-elevated)",
                 borderColor: "var(--track-acut)",
@@ -379,7 +378,7 @@ function TranscriptRow({
       {status === "error" && entry.errorText ? (
         <div
           role="alert"
-          className="mt-1.5 rounded border px-2 py-1 text-[10px]"
+          className="mt-1.5 rounded-[var(--radius-sm)] border px-2 py-1 text-[11px]"
           style={{
             borderColor: "var(--accent-danger)",
             color: "var(--accent-danger)",
@@ -890,7 +889,7 @@ export function AiChatPane({
 
   return (
     <div
-      className={`flex h-full min-h-0 flex-col ${className ?? ""}`}
+      className={`relative flex h-full min-h-0 flex-col ${className ?? ""}`}
       style={{
         backgroundColor: "var(--bg-panel)",
         color: "var(--text-primary)",
@@ -899,33 +898,29 @@ export function AiChatPane({
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
-      <header
-        className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2.5"
-        style={{ borderColor: "var(--border-subtle)" }}
-      >
-        <div className="flex min-w-0 items-center gap-2">
-          <div
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border"
-            style={{
-              backgroundColor: "var(--bg-surface)",
-              borderColor: "var(--border-subtle)",
-              color: "var(--accent-amber)",
-            }}
-          >
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <h2 className="truncate text-sm font-semibold tracking-tight">
-              AI Chat
-            </h2>
-            <p
-              className="truncate text-[10px]"
-              style={{ color: "var(--text-muted)" }}
-            >
-              {manifest ? manifest.name : "No project open"}
-            </p>
-          </div>
+      {isDraggingVideo ? (
+        <div
+          className="pointer-events-none absolute inset-2 z-30 flex items-center justify-center rounded-[var(--radius-md)] border-2 border-dashed p-4 text-center"
+          style={{
+            borderColor: "var(--accent-amber)",
+            backgroundColor: "color-mix(in srgb, var(--bg-panel) 90%, transparent)",
+            color: "var(--accent-amber)",
+          }}
+        >
+          <span className="text-[13px] font-semibold">
+            Drop video to use as reference
+          </span>
         </div>
+      ) : null}
+
+      <header
+        className="flex shrink-0 items-center justify-between gap-2 border-b px-3"
+        style={{
+          height: "var(--panel-header-h)",
+          borderColor: "var(--border-subtle)",
+        }}
+      >
+        <h2 className="truncate text-xs font-semibold">Assistant</h2>
 
         <div className="flex shrink-0 items-center gap-1">
           <button
@@ -933,7 +928,7 @@ export function AiChatPane({
             onClick={() => void runDetection(customPathsRef.current)}
             aria-label="Refresh AI provider detection"
             title="Refresh provider detection"
-            className="flex h-7 w-7 items-center justify-center rounded-md border transition-colors hover:opacity-80"
+            className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] border transition-colors hover:opacity-80"
             style={{
               backgroundColor: "var(--bg-surface)",
               borderColor: "var(--border-subtle)",
@@ -954,7 +949,7 @@ export function AiChatPane({
               title="Custom binary paths"
               aria-expanded={settingsOpen}
               aria-haspopup="dialog"
-              className="flex h-7 w-7 items-center justify-center rounded-md border transition-colors hover:opacity-80"
+              className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] border transition-colors hover:opacity-80"
               style={{
                 backgroundColor: "var(--bg-surface)",
                 borderColor: "var(--border-subtle)",
@@ -968,7 +963,7 @@ export function AiChatPane({
               <div
                 role="dialog"
                 aria-label="Provider custom binary paths"
-                className="absolute right-0 top-full z-30 mt-1.5 w-72 rounded-lg border p-3 shadow-xl"
+                className="absolute right-0 top-full z-30 mt-1.5 w-72 rounded-[var(--radius-lg)] border p-3 shadow-xl"
                 style={{
                   backgroundColor: "var(--bg-elevated)",
                   borderColor: "var(--border-strong)",
@@ -989,7 +984,7 @@ export function AiChatPane({
                   </button>
                 </div>
                 <p
-                  className="mt-1 text-[10px] leading-relaxed"
+                  className="mt-1 text-[11px] leading-relaxed"
                   style={{ color: "var(--text-secondary)" }}
                 >
                   Override the executable used to detect each desktop agent.
@@ -999,7 +994,7 @@ export function AiChatPane({
                   {providerItems.map((provider) => (
                     <label key={provider.id} className="block">
                       <span
-                        className="mb-0.5 block text-[10px] font-medium"
+                        className="mb-0.5 block text-[11px] font-medium"
                         style={{ color: "var(--text-secondary)" }}
                       >
                         {provider.displayName}
@@ -1015,7 +1010,7 @@ export function AiChatPane({
                         }
                         aria-label={`Custom binary path for ${provider.displayName}`}
                         placeholder={provider.binaryName}
-                        className="w-full rounded border px-2 py-1 text-[11px] outline-none"
+                        className="w-full rounded-[var(--radius-sm)] border px-2 py-1 text-xs outline-none"
                         style={{
                           backgroundColor: "var(--bg-canvas)",
                           borderColor: "var(--border-subtle)",
@@ -1033,7 +1028,7 @@ export function AiChatPane({
                       setSettingsOpen(false);
                       onOpenSettings();
                     }}
-                    className="mt-2.5 w-full rounded-md border px-2 py-1 text-[11px] font-medium transition-colors hover:opacity-80"
+                    className="mt-2.5 w-full rounded-[var(--radius-sm)] border px-2 py-1 text-[11px] font-medium transition-colors hover:opacity-80"
                     style={{
                       backgroundColor: "var(--bg-surface)",
                       borderColor: "var(--border-subtle)",
@@ -1048,7 +1043,7 @@ export function AiChatPane({
                   <button
                     type="button"
                     onClick={() => setDraftPaths({})}
-                    className="rounded-md border px-2 py-1 text-[11px] font-medium transition-colors hover:opacity-80"
+                    className="rounded-[var(--radius-sm)] border px-2 py-1 text-[11px] font-medium transition-colors hover:opacity-80"
                     style={{
                       backgroundColor: "var(--bg-surface)",
                       borderColor: "var(--border-subtle)",
@@ -1060,7 +1055,7 @@ export function AiChatPane({
                   <button
                     type="button"
                     onClick={handleSaveCustomPaths}
-                    className="rounded-md px-2.5 py-1 text-[11px] font-semibold"
+                    className="rounded-[var(--radius-sm)] px-2.5 py-1 text-[11px] font-semibold"
                     style={{
                       backgroundColor: "var(--accent-amber)",
                       color: "var(--bg-canvas)",
@@ -1076,13 +1071,13 @@ export function AiChatPane({
       </header>
 
       <div
-        className="shrink-0 border-b px-3 py-2"
+        className="shrink-0 border-b px-2.5 py-1.5"
         style={{ borderColor: "var(--border-subtle)" }}
       >
         <div
           role="tablist"
           aria-label="AI providers"
-          className="grid grid-cols-2 gap-1"
+          className="flex h-7 items-center gap-1 overflow-x-auto [scrollbar-width:none]"
         >
           {providerItems.map((provider) => {
             const selected = provider.id === selectedProviderId;
@@ -1110,7 +1105,7 @@ export function AiChatPane({
                   providerTouchedRef.current = true;
                   setSelectedProviderId(provider.id);
                 }}
-                className="flex min-w-0 items-center gap-1.5 rounded-md border px-2 py-1.5 text-left text-[11px] font-medium transition-colors"
+                className="flex h-7 min-w-0 flex-1 items-center justify-center gap-1 rounded-[var(--radius-sm)] border px-1.5 text-[11px] font-medium transition-colors"
                 style={{
                   backgroundColor: selected
                     ? "var(--bg-elevated)"
@@ -1142,7 +1137,8 @@ export function AiChatPane({
         {providerError ? (
           <p
             role="alert"
-            className="mt-1.5 text-[10px]"
+            title={providerError}
+            className="mt-1 truncate text-[11px]"
             style={{ color: "var(--accent-danger)" }}
           >
             {providerError}
@@ -1152,195 +1148,17 @@ export function AiChatPane({
         {selectedInstallHint ? (
           <p
             role="note"
-            className="mt-1.5 flex items-start gap-1 text-[10px] leading-snug"
+            title={selectedInstallHint}
+            className="mt-1 flex items-center gap-1 text-[11px]"
             style={{ color: "var(--text-muted)" }}
           >
             <AlertCircle
-              className="mt-0.5 h-3 w-3 shrink-0"
+              className="h-3 w-3 shrink-0"
               aria-hidden="true"
             />
-            <span>{selectedInstallHint}</span>
+            <span className="truncate">{selectedInstallHint}</span>
           </p>
         ) : null}
-      </div>
-
-      <div
-        className="shrink-0 border-b px-3 py-2.5"
-        style={{ borderColor: "var(--border-subtle)" }}
-      >
-        <div
-          className="flex items-center gap-2 rounded-lg border border-dashed p-2 transition-colors"
-          style={{
-            borderColor: isDraggingVideo
-              ? "var(--accent-amber)"
-              : "var(--border-subtle)",
-            backgroundColor: isDraggingVideo
-              ? "var(--bg-elevated)"
-              : "var(--bg-surface)",
-          }}
-        >
-          <button
-            type="button"
-            onClick={() => void handleAttachClick()}
-            disabled={extracting}
-            aria-label="Attach Reference Video"
-            title="Attach a reference video to copy style, motion, and pacing"
-            className="flex min-w-0 flex-1 items-center gap-2 rounded-md px-1 py-0.5 text-left disabled:opacity-60"
-          >
-            <span
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md border"
-              style={{
-                backgroundColor: "var(--bg-elevated)",
-                borderColor: "var(--border-subtle)",
-                color: "var(--track-motion)",
-              }}
-            >
-              {extracting ? (
-                <Loader2
-                  className="h-3.5 w-3.5 animate-spin"
-                  aria-hidden="true"
-                />
-              ) : (
-                <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-            </span>
-            <span className="min-w-0">
-              <span
-                className="block truncate text-[11px] font-medium"
-                style={{ color: "var(--text-primary)" }}
-              >
-                {extracting ? "Extracting storyboard…" : "Attach Reference Video"}
-              </span>
-              <span
-                className="block truncate text-[10px]"
-                style={{ color: "var(--text-muted)" }}
-              >
-                or drop a video file here
-              </span>
-            </span>
-          </button>
-          <Upload
-            className="mr-1 h-3.5 w-3.5 shrink-0"
-            aria-hidden="true"
-            style={{ color: "var(--text-muted)" }}
-          />
-        </div>
-
-        {attachmentError ? (
-          <p
-            role="alert"
-            className="mt-1.5 text-[10px]"
-            style={{ color: "var(--accent-danger)" }}
-          >
-            {attachmentError}
-          </p>
-        ) : null}
-
-        {referenceVideo ? (
-          <div className="mt-2">
-            <ReferenceVideoChip
-              video={referenceVideo}
-              projectRoot={effectiveProjectRoot || undefined}
-              onRemove={() => setReferenceVideo(null)}
-            />
-          </div>
-        ) : null}
-      </div>
-
-      <div
-        className="shrink-0 border-b px-3 py-2"
-        style={{ borderColor: "var(--border-subtle)" }}
-      >
-        <div className="flex flex-wrap items-center gap-1">
-          <span
-            className="mr-0.5 text-[10px] font-semibold uppercase tracking-wider"
-            style={{ color: "var(--text-muted)" }}
-          >
-            Context
-          </span>
-          <button
-            type="button"
-            aria-pressed={includePlayheadContext}
-            onClick={() => setIncludePlayheadContext((value) => !value)}
-            title="Include current playhead time in the agent prompt"
-            className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors"
-            style={{
-              backgroundColor: includePlayheadContext
-                ? "var(--bg-elevated)"
-                : "var(--bg-surface)",
-              borderColor: includePlayheadContext
-                ? "var(--accent-amber)"
-                : "var(--border-subtle)",
-              color: includePlayheadContext
-                ? "var(--accent-amber)"
-                : "var(--text-muted)",
-            }}
-          >
-            <Clock className="h-2.5 w-2.5" aria-hidden="true" />
-            Playhead
-          </button>
-          <button
-            type="button"
-            aria-pressed={includeSelectedClipContext}
-            onClick={() => setIncludeSelectedClipContext((value) => !value)}
-            title="Include selected clips in the agent prompt"
-            className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors"
-            style={{
-              backgroundColor: includeSelectedClipContext
-                ? "var(--bg-elevated)"
-                : "var(--bg-surface)",
-              borderColor: includeSelectedClipContext
-                ? "var(--accent-amber)"
-                : "var(--border-subtle)",
-              color: includeSelectedClipContext
-                ? "var(--accent-amber)"
-                : "var(--text-muted)",
-            }}
-          >
-            <MousePointer2 className="h-2.5 w-2.5" aria-hidden="true" />
-            Selected Clip
-          </button>
-          <button
-            type="button"
-            aria-pressed={includeTemplatesContext}
-            onClick={() => setIncludeTemplatesContext((value) => !value)}
-            title="Include built-in template metadata in the agent prompt"
-            className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition-colors"
-            style={{
-              backgroundColor: includeTemplatesContext
-                ? "var(--bg-elevated)"
-                : "var(--bg-surface)",
-              borderColor: includeTemplatesContext
-                ? "var(--accent-amber)"
-                : "var(--border-subtle)",
-              color: includeTemplatesContext
-                ? "var(--accent-amber)"
-                : "var(--text-muted)",
-            }}
-          >
-            <LayoutTemplate className="h-2.5 w-2.5" aria-hidden="true" />
-            Templates
-          </button>
-        </div>
-
-        <div className="mt-2 flex flex-wrap gap-1">
-          {STARTER_PROMPTS.map((starter) => (
-            <button
-              key={starter}
-              type="button"
-              onClick={() => handleStarterPrompt(starter)}
-              title="Use starter prompt"
-              className="rounded-full border px-2 py-1 text-left text-[10px] transition-colors hover:opacity-85"
-              style={{
-                backgroundColor: "var(--bg-surface)",
-                borderColor: "var(--border-subtle)",
-                color: "var(--text-secondary)",
-              }}
-            >
-              {starter}
-            </button>
-          ))}
-        </div>
       </div>
 
       <div
@@ -1350,28 +1168,41 @@ export function AiChatPane({
         className="min-h-0 flex-1 overflow-y-auto px-3 py-3"
       >
         {entries.length === 0 ? (
-          <div
-            className="flex h-full min-h-[140px] flex-col items-center justify-center gap-2 rounded-lg border border-dashed px-4 py-6 text-center"
-            style={{
-              borderColor: "var(--border-subtle)",
-              backgroundColor: "var(--bg-surface)",
-            }}
-          >
-            <Sparkles
-              className="h-5 w-5"
-              aria-hidden="true"
-              style={{ color: "var(--accent-amber)" }}
-            />
-            <p className="text-xs font-medium">
-              Describe an edit to get started
-            </p>
-            <p
-              className="text-[10px] leading-relaxed"
-              style={{ color: "var(--text-muted)" }}
-            >
-              The selected agent edits motion modules and the timeline inside
-              your project folder.
-            </p>
+          <div className="flex h-full min-h-[160px] flex-col justify-center gap-3">
+            <div className="flex flex-col items-center gap-1.5 px-2 text-center">
+              <Sparkles
+                className="h-5 w-5"
+                aria-hidden="true"
+                style={{ color: "var(--accent-amber)" }}
+              />
+              <p className="text-[13px] font-semibold">
+                Describe an edit to get started
+              </p>
+              <p
+                className="text-[11px] leading-relaxed"
+                style={{ color: "var(--text-muted)" }}
+              >
+                The agent edits motion modules and clips in your project.
+              </p>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              {STARTER_PROMPTS.map((starter) => (
+                <button
+                  key={starter}
+                  type="button"
+                  onClick={() => handleStarterPrompt(starter)}
+                  title="Use starter prompt"
+                  className="w-full rounded-[var(--radius-md)] border px-2.5 py-2 text-left text-xs transition-colors hover:bg-[var(--bg-elevated)]"
+                  style={{
+                    backgroundColor: "var(--bg-surface)",
+                    borderColor: "var(--border-subtle)",
+                    color: "var(--text-secondary)",
+                  }}
+                >
+                  {starter}
+                </button>
+              ))}
+            </div>
           </div>
         ) : (
           <div className="space-y-2.5">
@@ -1388,13 +1219,13 @@ export function AiChatPane({
       </div>
 
       <footer
-        className="shrink-0 border-t px-3 py-2.5"
+        className="shrink-0 border-t px-2.5 py-2"
         style={{ borderColor: "var(--border-subtle)" }}
       >
         {composerError ? (
           <div
             role="alert"
-            className="mb-2 flex items-start gap-1.5 rounded border px-2 py-1.5 text-[10px]"
+            className="mb-1.5 flex items-start gap-1.5 rounded-[var(--radius-sm)] border px-2 py-1.5 text-[11px]"
             style={{
               borderColor: "var(--accent-danger)",
               backgroundColor: "var(--bg-surface)",
@@ -1409,62 +1240,176 @@ export function AiChatPane({
           </div>
         ) : null}
 
+        {attachmentError ? (
+          <p
+            role="alert"
+            className="mb-1.5 text-[11px]"
+            style={{ color: "var(--accent-danger)" }}
+          >
+            {attachmentError}
+          </p>
+        ) : null}
+
         {!manifest ? (
           <p
-            className="mb-2 text-[10px]"
+            className="mb-1.5 text-[11px]"
             style={{ color: "var(--text-muted)" }}
           >
             Open or create a project before sending prompts to an agent.
           </p>
         ) : null}
 
+        {referenceVideo ? (
+          <div className="mb-2">
+            <ReferenceVideoChip
+              video={referenceVideo}
+              projectRoot={effectiveProjectRoot || undefined}
+              onRemove={() => setReferenceVideo(null)}
+            />
+          </div>
+        ) : null}
+
         <div
-          className="rounded-lg border"
+          className="rounded-[var(--radius-md)] border"
           style={{
             backgroundColor: "var(--bg-surface)",
             borderColor: "var(--border-subtle)",
           }}
         >
+          <div
+            className="flex flex-wrap items-center gap-1 border-b px-2 py-1"
+            style={{ borderColor: "var(--border-subtle)" }}
+          >
+            <button
+              type="button"
+              aria-pressed={includePlayheadContext}
+              onClick={() => setIncludePlayheadContext((value) => !value)}
+              title="Include current playhead time in the agent prompt"
+              className="inline-flex h-6 items-center gap-1 rounded-[var(--radius-sm)] border px-1.5 text-[11px] font-medium transition-colors"
+              style={{
+                backgroundColor: includePlayheadContext
+                  ? "var(--bg-elevated)"
+                  : "transparent",
+                borderColor: includePlayheadContext
+                  ? "var(--accent-amber)"
+                  : "var(--border-subtle)",
+                color: includePlayheadContext
+                  ? "var(--accent-amber)"
+                  : "var(--text-muted)",
+              }}
+            >
+              <Clock className="h-3 w-3" aria-hidden="true" />
+              Playhead
+            </button>
+            <button
+              type="button"
+              aria-pressed={includeSelectedClipContext}
+              onClick={() => setIncludeSelectedClipContext((value) => !value)}
+              title="Include selected clips in the agent prompt"
+              className="inline-flex h-6 items-center gap-1 rounded-[var(--radius-sm)] border px-1.5 text-[11px] font-medium transition-colors"
+              style={{
+                backgroundColor: includeSelectedClipContext
+                  ? "var(--bg-elevated)"
+                  : "transparent",
+                borderColor: includeSelectedClipContext
+                  ? "var(--accent-amber)"
+                  : "var(--border-subtle)",
+                color: includeSelectedClipContext
+                  ? "var(--accent-amber)"
+                  : "var(--text-muted)",
+              }}
+            >
+              <MousePointer2 className="h-3 w-3" aria-hidden="true" />
+              Selected Clip
+            </button>
+            <button
+              type="button"
+              aria-pressed={includeTemplatesContext}
+              onClick={() => setIncludeTemplatesContext((value) => !value)}
+              title="Include built-in template metadata in the agent prompt"
+              className="inline-flex h-6 items-center gap-1 rounded-[var(--radius-sm)] border px-1.5 text-[11px] font-medium transition-colors"
+              style={{
+                backgroundColor: includeTemplatesContext
+                  ? "var(--bg-elevated)"
+                  : "transparent",
+                borderColor: includeTemplatesContext
+                  ? "var(--accent-amber)"
+                  : "var(--border-subtle)",
+                color: includeTemplatesContext
+                  ? "var(--accent-amber)"
+                  : "var(--text-muted)",
+              }}
+            >
+              <LayoutTemplate className="h-3 w-3" aria-hidden="true" />
+              Templates
+            </button>
+          </div>
+
           <textarea
             ref={textareaRef}
             value={prompt}
             onChange={(event) => setPrompt(event.target.value)}
             onKeyDown={handleComposerKeyDown}
-            rows={3}
+            rows={2}
             aria-label="Prompt"
             placeholder={`Ask ${
               selectedProvider?.displayName ?? "the agent"
             } to edit your timeline…`}
-            className="block max-h-40 w-full resize-none bg-transparent px-2.5 py-2 text-xs leading-relaxed outline-none placeholder:opacity-60"
+            className="block max-h-36 w-full resize-none bg-transparent px-2.5 py-2 text-[13px] leading-relaxed outline-none placeholder:opacity-60"
             style={{ color: "var(--text-primary)" }}
           />
+
           <div
             className="flex items-center justify-between gap-2 border-t px-2 py-1.5"
             style={{ borderColor: "var(--border-subtle)" }}
           >
-            <span
-              className="truncate text-[10px]"
-              style={{ color: "var(--text-muted)" }}
-            >
-              {selectedProvider
-                ? `${selectedProvider.displayName}${
-                    selectedProvider.available ? "" : " · not detected"
-                  }`
-                : "Agent"}
-              {" · "}
-              {includePlayheadContext
-                ? `playhead ${currentTime.toFixed(2)}s`
-                : "no playhead context"}
-            </span>
+            <div className="flex min-w-0 items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void handleAttachClick()}
+                disabled={extracting}
+                aria-label="Attach Reference Video"
+                title="Attach a reference video to copy style, motion, and pacing"
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border transition-colors hover:bg-[var(--bg-elevated)] disabled:opacity-60"
+                style={{
+                  backgroundColor: referenceVideo
+                    ? "var(--bg-elevated)"
+                    : "transparent",
+                  borderColor: referenceVideo
+                    ? "var(--accent-amber)"
+                    : "var(--border-subtle)",
+                  color: referenceVideo
+                    ? "var(--accent-amber)"
+                    : "var(--text-secondary)",
+                }}
+              >
+                {extracting ? (
+                  <Loader2
+                    className="h-3.5 w-3.5 animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <Paperclip className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+              <span
+                className="truncate font-mono text-[11px] tabular-nums"
+                style={{ color: "var(--text-muted)" }}
+              >
+                {includePlayheadContext
+                  ? `Playhead ${currentTime.toFixed(2)}s`
+                  : selectedProvider?.displayName ?? "Agent"}
+              </span>
+            </div>
 
-            <div className="flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1">
               {isRunning ? (
                 <button
                   type="button"
                   onClick={() => void handleStop()}
                   disabled={stopping}
                   aria-label="Stop agent run"
-                  className="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium disabled:opacity-60"
+                  className="inline-flex h-6 items-center gap-1 rounded-[var(--radius-sm)] border px-2 text-[11px] font-medium disabled:opacity-60"
                   style={{
                     backgroundColor: "var(--bg-elevated)",
                     borderColor: "var(--accent-danger)",
@@ -1482,7 +1427,7 @@ export function AiChatPane({
                 disabled={!canSend}
                 aria-label="Send prompt"
                 title="Send prompt (Enter)"
-                className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-6 items-center gap-1 rounded-[var(--radius-sm)] border px-2.5 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-50"
                 style={{
                   backgroundColor: "var(--accent-amber)",
                   borderColor: "var(--accent-amber)",

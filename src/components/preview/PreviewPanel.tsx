@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Crop, Download, Monitor } from "lucide-react";
+import { Crop, Download } from "lucide-react";
 import { useEditorStore } from "../../store/useEditorStore";
 import type { ProjectManifest } from "../../types/project";
 import {
@@ -74,94 +74,74 @@ export function PreviewPanel({
 
   return (
     <section
-      className={`flex h-full min-h-0 w-full flex-col overflow-hidden border ${className ?? ""}`}
+      className={`@container flex h-full min-h-0 w-full flex-col overflow-hidden ${className ?? ""}`}
       style={{
         backgroundColor: "var(--bg-panel)",
-        borderColor: "var(--border-subtle)",
       }}
       aria-label="Video Preview"
       data-testid="preview-panel"
     >
+      <span className="sr-only" data-testid="preview-project-name">
+        {manifest?.name ?? "Untitled Project"}
+      </span>
+
       {/* Header / toolbar */}
       <header
-        className="flex h-10 shrink-0 items-center justify-between gap-2 border-b px-3"
+        className="flex shrink-0 items-center justify-between gap-2 border-b px-3"
         style={{
+          height: "var(--panel-header-h)",
           backgroundColor: "var(--bg-panel)",
           borderColor: "var(--border-subtle)",
         }}
       >
-        <div className="flex min-w-0 items-center gap-2">
-          <Monitor
-            className="h-3.5 w-3.5 shrink-0"
-            style={{ color: "var(--accent-amber)" }}
-            aria-hidden="true"
-          />
-          <span
-            className="truncate text-xs font-semibold tracking-tight"
-            style={{ color: "var(--text-primary)" }}
-            data-testid="preview-project-name"
-          >
-            {manifest?.name ?? "Untitled Project"}
-          </span>
-          <span
-            className="hidden shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider sm:inline"
-            style={{
-              backgroundColor: "var(--bg-surface)",
-              color: "var(--text-secondary)",
-            }}
-          >
-            Preview
-          </span>
+        {/* Aspect ratio locks */}
+        <div
+          className="flex items-center overflow-hidden rounded-[var(--radius-sm)] border"
+          style={{ borderColor: "var(--border-subtle)" }}
+          role="group"
+          aria-label="Aspect ratio"
+        >
+          {aspectOptions.map((option) => {
+            const active = aspect === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                className="px-2 py-1 text-[11px] font-semibold transition-colors"
+                style={{
+                  backgroundColor: active
+                    ? "var(--bg-elevated)"
+                    : "var(--bg-surface)",
+                  color: active
+                    ? "var(--accent-amber)"
+                    : "var(--text-secondary)",
+                }}
+                onClick={() => setAspect(option.value)}
+                aria-pressed={active}
+                title={option.title}
+              >
+                {option.label}
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
-          {/* Aspect ratio locks */}
-          <div
-            className="flex items-center overflow-hidden rounded-md border"
-            style={{ borderColor: "var(--border-subtle)" }}
-            role="group"
-            aria-label="Aspect ratio"
-          >
-            {aspectOptions.map((option) => {
-              const active = aspect === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  className="px-1.5 py-1 text-[10px] font-semibold tracking-wide transition-colors"
-                  style={{
-                    backgroundColor: active
-                      ? "var(--bg-elevated)"
-                      : "var(--bg-surface)",
-                    color: active
-                      ? "var(--accent-amber)"
-                      : "var(--text-secondary)",
-                  }}
-                  onClick={() => setAspect(option.value)}
-                  aria-pressed={active}
-                  title={option.title}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
-          </div>
-
           <button
             type="button"
-            className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-[10px] font-semibold transition-colors"
+            className="inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-sm)] border px-2 text-xs font-medium transition-colors"
             style={showSafeZones ? toolbarActiveStyle : toolbarButtonStyle}
             onClick={() => setShowSafeZones((prev) => !prev)}
             aria-pressed={showSafeZones}
             title="Toggle title/action safe zones"
           >
             <Crop className="h-3.5 w-3.5" aria-hidden="true" />
-            Safe Zones
+            Safe zones
           </button>
 
           <button
             type="button"
-            className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-semibold transition-colors"
+            className="inline-flex h-7 items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 text-xs font-semibold transition-colors"
             style={{
               backgroundColor: "var(--accent-amber)",
               borderColor: "var(--accent-amber)",

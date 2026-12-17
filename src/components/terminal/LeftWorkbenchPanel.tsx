@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import { FileCode2, Sparkles, Terminal as TerminalIcon } from "lucide-react";
 import { useEditorStore } from "../../store/useEditorStore";
 import type { AiProviderId } from "../../types/agent";
@@ -12,9 +12,11 @@ import {
   type MotionCompileStatus,
 } from "./MotionCodeViewer";
 
-export type WorkbenchTab = "terminal" | "motion";
+export type WorkbenchTab = "assistant" | "terminal" | "motion";
 
 export interface LeftWorkbenchPanelProps {
+  /** Optional assistant panel rendered as the first tab. */
+  assistant?: ReactNode;
   /** Project directory. Falls back to `useEditorStore` when omitted. */
   projectRoot?: string;
   /** Controlled motion file list; when omitted MotionCodeViewer loads from disk. */
@@ -29,12 +31,13 @@ export interface LeftWorkbenchPanelProps {
   onProviderChange?: (providerId: AiProviderId | null) => void;
   /** External AI activity flag; combined with the live PTY running state. */
   aiActive?: boolean;
-  /** Initial tab, defaults to "terminal". */
+  /** Initial tab, defaults to "terminal" (or "assistant" when provided). */
   defaultTab?: WorkbenchTab;
   className?: string;
 }
 
 export function LeftWorkbenchPanel({
+  assistant,
   projectRoot,
   motionFiles,
   onMotionFilesChange,
@@ -50,7 +53,10 @@ export function LeftWorkbenchPanel({
   const storeProjectRoot = useEditorStore((state) => state.projectRoot);
   const resolvedProjectRoot =
     projectRoot !== undefined ? projectRoot : (storeProjectRoot ?? "");
-  const [activeTab, setActiveTab] = useState<WorkbenchTab>(defaultTab);
+  const hasAssistant = assistant !== undefined && assistant !== null;
+  const resolvedDefaultTab: WorkbenchTab =
+    defaultTab === "assistant" && !hasAssistant ? "terminal" : defaultTab;
+  const [activeTab, setActiveTab] = useState<WorkbenchTab>(resolvedDefaultTab);
   const [uncontrolledFiles, setUncontrolledFiles] = useState<MotionFileEntry[]>(
     () => motionFiles ?? [],
   );
@@ -78,68 +84,71 @@ export function LeftWorkbenchPanel({
 
   return (
     <aside
-      className={`flex h-full min-h-0 min-w-0 flex-col overflow-hidden border ${className}`}
+      className={`flex h-full min-h-0 min-w-0 flex-col overflow-hidden ${className}`}
       data-testid="left-workbench-panel"
       style={{
         backgroundColor: "var(--bg-panel)",
-        borderColor: "var(--border-subtle)",
       }}
     >
-      <div
-        className="flex shrink-0 items-center justify-between gap-2 border-b px-3 py-2"
-        style={{
-          borderColor: "var(--border-subtle)",
-          backgroundColor: "var(--bg-panel)",
-        }}
-      >
-        <div className="flex min-w-0 items-center gap-1.5">
-          <Sparkles
-            className="h-3.5 w-3.5 shrink-0"
-            style={{ color: "var(--accent-amber)" }}
-            aria-hidden="true"
-          />
-          <span
-            className="truncate text-[11px] font-semibold uppercase tracking-wider"
-            style={{ color: "var(--text-primary)" }}
-          >
-            AI Workbench
-          </span>
-        </div>
-        {activeProviderName ? (
-          <span
-            className="max-w-[9rem] truncate rounded border px-1.5 py-0.5 text-[10px] font-medium"
-            style={{
-              backgroundColor: "var(--bg-surface)",
-              borderColor: "var(--border-subtle)",
-              color: "var(--text-secondary)",
-            }}
-            title={activeProviderName}
-          >
-            {activeProviderName}
-          </span>
-        ) : null}
-      </div>
-
       <div
         role="tablist"
         aria-label="Left workbench"
         className="flex shrink-0 items-stretch border-b"
         style={{
+          height: "var(--panel-header-h)",
           borderColor: "var(--border-subtle)",
           backgroundColor: "var(--bg-surface)",
         }}
       >
+        {hasAssistant ? (
+          <button
+            type="button"
+            role="tab"
+            id="workbench-tab-assistant"
+            aria-label="Assistant"
+            aria-selected={activeTab === "assistant"}
+            aria-controls="workbench-panel-assistant"
+            onClick={() => setActiveTab("assistant")}
+            className="flex min-w-0 flex-1 items-center justify-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition-colors"
+            style={{
+              borderColor:
+                activeTab === "assistant"
+                  ? "var(--accent-amber)"
+                  : "transparent",
+              color:
+                activeTab === "assistant"
+                  ? "var(--text-primary)"
+                  : "var(--text-secondary)",
+              backgroundColor:
+                activeTab === "assistant" ? "var(--bg-panel)" : "transparent",
+            }}
+          >
+            <Sparkles
+              className="h-3.5 w-3.5 shrink-0"
+              style={{
+                color:
+                  activeTab === "assistant"
+                    ? "var(--accent-amber)"
+                    : "var(--text-muted)",
+              }}
+              aria-hidden="true"
+            />
+            <span className="truncate">Assistant</span>
+          </button>
+        ) : null}
+
         <button
           type="button"
           role="tab"
           id="workbench-tab-terminal"
+          aria-label="Live Terminal"
           aria-selected={activeTab === "terminal"}
           aria-controls="workbench-panel-terminal"
           onClick={() => setActiveTab("terminal")}
-          className="flex min-w-0 flex-1 items-center justify-center gap-1.5 border-b-2 px-2 py-2 text-[11px] font-semibold transition-colors"
+          className="flex min-w-0 flex-1 items-center justify-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition-colors"
           style={{
             borderColor:
-              activeTab === "terminal" ? "var(--track-motion)" : "transparent",
+              activeTab === "terminal" ? "var(--accent-amber)" : "transparent",
             color:
               activeTab === "terminal"
                 ? "var(--text-primary)"
@@ -153,12 +162,12 @@ export function LeftWorkbenchPanel({
             style={{
               color:
                 activeTab === "terminal"
-                  ? "var(--track-motion)"
+                  ? "var(--accent-amber)"
                   : "var(--text-muted)",
             }}
             aria-hidden="true"
           />
-          <span className="truncate">Live Terminal</span>
+          <span className="truncate">Terminal</span>
           <span
             data-testid="terminal-live-indicator"
             aria-label={isLive ? "AI terminal active" : "AI terminal idle"}
@@ -176,13 +185,14 @@ export function LeftWorkbenchPanel({
           type="button"
           role="tab"
           id="workbench-tab-motion"
+          aria-label="Motion Code"
           aria-selected={activeTab === "motion"}
           aria-controls="workbench-panel-motion"
           onClick={() => setActiveTab("motion")}
-          className="flex min-w-0 flex-1 items-center justify-center gap-1.5 border-b-2 px-2 py-2 text-[11px] font-semibold transition-colors"
+          className="flex min-w-0 flex-1 items-center justify-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition-colors"
           style={{
             borderColor:
-              activeTab === "motion" ? "var(--track-motion)" : "transparent",
+              activeTab === "motion" ? "var(--accent-amber)" : "transparent",
             color:
               activeTab === "motion"
                 ? "var(--text-primary)"
@@ -196,16 +206,16 @@ export function LeftWorkbenchPanel({
             style={{
               color:
                 activeTab === "motion"
-                  ? "var(--track-motion)"
+                  ? "var(--accent-amber)"
                   : "var(--text-muted)",
             }}
             aria-hidden="true"
           />
-          <span className="truncate">Motion Code</span>
+          <span className="truncate">Code</span>
           <span
             data-testid="motion-file-count"
             aria-label={`${files.length} motion files`}
-            className="shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] leading-none"
+            className="shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[11px] leading-none"
             style={{
               backgroundColor: "var(--bg-canvas)",
               color: "var(--text-secondary)",
@@ -216,7 +226,7 @@ export function LeftWorkbenchPanel({
           {compileStatus ? (
             <span
               data-testid="motion-tab-compile-badge"
-              className="shrink-0 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase leading-none tracking-wider"
+              className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold leading-none"
               style={{
                 color: compileOk
                   ? "var(--accent-success)"
@@ -231,6 +241,23 @@ export function LeftWorkbenchPanel({
       </div>
 
       <div className="relative min-h-0 flex-1">
+        {hasAssistant ? (
+          <div
+            role="tabpanel"
+            id="workbench-panel-assistant"
+            aria-labelledby="workbench-tab-assistant"
+            data-testid="assistant-tabpanel"
+            hidden={activeTab !== "assistant"}
+            className="absolute inset-0 min-h-0"
+            style={{
+              display: activeTab === "assistant" ? "flex" : "none",
+              flexDirection: "column",
+            }}
+          >
+            {assistant}
+          </div>
+        ) : null}
+
         <div
           role="tabpanel"
           id="workbench-panel-terminal"
@@ -250,6 +277,7 @@ export function LeftWorkbenchPanel({
             onProviderChange={onProviderChange}
             activeProviderName={activeProviderName}
             onRunningChange={handleRunningChange}
+            visible={activeTab === "terminal"}
           />
         </div>
 

@@ -1,5 +1,8 @@
 # CutCode Studio — AI Video Editor Tasks (13 Tasks Total)
 
+> **Status: ✅ COMPLETE — all 13 tasks (Waves 0–3) are implemented, integrated, and verified.**
+> Final gate: `cargo test` (116 passed) · `cargo clippy --all-targets` (clean) · `npx tsc --noEmit` (clean) · `npx vitest run` (195 passed) · `npm run build` (success) · `npx tauri build --debug --no-bundle` (success). See `walkthrough.md` for the full report and manual verification steps.
+
 **Tech Stack:** React 19 + TypeScript + Vite 6 + Tailwind CSS v4 + Tauri v2 (Rust) + `portable-pty` + `xterm.js` + `ffmpeg`/`ffprobe` + Canvas2D Motion Sandbox (`sucrase`) + Gemini 3.8 TTS Interactions API (`gemini-3.8-flash-lite-tts` default / `gemini-3.8-flash-tts`).
 
 **Architecture:** Project-as-Code NLE workspace (`project.json` + `motion/*.ts` + `assets/`) kept in live bidirectional sync via a Rust `notify` watcher so local desktop AI coding agents (**Claude Code**, **Codex**, **Antigravity**, **OpenCode**) and manual timeline/keyframe/property tools work seamlessly together.

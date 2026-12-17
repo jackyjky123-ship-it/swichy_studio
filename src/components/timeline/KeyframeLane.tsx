@@ -191,10 +191,12 @@ export function KeyframeLane({
       onKeyDown={handleKeyDown}
     >
       <div
-        className="pointer-events-none absolute left-1.5 top-0 z-10 flex items-center gap-1 text-[9px] font-semibold uppercase leading-[13px] tracking-wider"
+        className="pointer-events-none absolute left-1.5 top-0 z-10 flex items-center gap-1 text-[11px] font-medium leading-[13px]"
         style={{ color: "var(--text-muted)", height: 13 }}
       >
-        <span className="truncate">{property}</span>
+        <span className="truncate capitalize">
+          {property.startsWith("prop.") ? property.slice(5) : property}
+        </span>
         <span
           className="tabular-nums"
           style={{ color: "var(--text-secondary)" }}

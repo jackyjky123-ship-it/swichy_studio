@@ -91,7 +91,7 @@ export function ReferenceVideoChip({
             {video.fileName}
           </p>
           <p
-            className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px] tabular-nums"
+            className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] tabular-nums"
             style={{ color: "var(--text-secondary)" }}
           >
             <span>{formatDuration(video.duration)}</span>
@@ -145,7 +145,7 @@ export function ReferenceVideoChip({
         </div>
       ) : (
         <p
-          className="mt-2 rounded border border-dashed px-2 py-1.5 text-center text-[10px]"
+          className="mt-2 rounded-[var(--radius-sm)] border border-dashed px-2 py-1.5 text-center text-[11px]"
           style={{
             borderColor: "var(--border-subtle)",
             color: "var(--text-muted)",

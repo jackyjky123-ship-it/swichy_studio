@@ -20,6 +20,8 @@ import { ScrubNumberInput } from "./ScrubNumberInput";
 export interface PropertiesInspectorProps {
   /** Override the selected clip (useful for tests and external control). */
   clipId?: string;
+  /** Hide the top "Inspector" title bar when hosted inside a titled panel. */
+  hidePanelTitle?: boolean;
   className?: string;
 }
 
@@ -120,11 +122,11 @@ function Section({
   return (
     <section className="space-y-2">
       <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-1.5">
-        <h3 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--text-muted)]">
+        <h3 className="text-xs font-semibold text-[var(--text-secondary)]">
           {title}
         </h3>
         {hint ? (
-          <span className="truncate text-[10px] text-[var(--text-muted)]">
+          <span className="truncate text-[11px] text-[var(--text-muted)]">
             {hint}
           </span>
         ) : null}
@@ -136,6 +138,7 @@ function Section({
 
 export function PropertiesInspector({
   clipId,
+  hidePanelTitle = false,
   className,
 }: PropertiesInspectorProps) {
   const manifest = useEditorStore((state) => state.manifest);
@@ -190,19 +193,24 @@ export function PropertiesInspector({
           className ?? "",
         ].join(" ")}
       >
-        <header className="flex items-center gap-2 border-b border-[var(--border-subtle)] px-3 py-2.5">
-          <SlidersHorizontal
-            size={13}
-            className="text-[var(--accent-amber)]"
-          />
-          <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-            Inspector
-          </h2>
-        </header>
+        {!hidePanelTitle ? (
+          <header
+            className="flex shrink-0 items-center gap-2 border-b border-[var(--border-subtle)] px-3"
+            style={{ height: "var(--panel-header-h)" }}
+          >
+            <SlidersHorizontal
+              size={14}
+              className="text-[var(--accent-amber)]"
+            />
+            <h2 className="text-xs font-semibold text-[var(--text-primary)]">
+              Inspector
+            </h2>
+          </header>
+        ) : null}
         <div className="flex flex-1 items-center justify-center px-5 py-8 text-center">
           <p
             role="status"
-            className="max-w-[220px] text-xs leading-relaxed text-[var(--text-muted)]"
+            className="max-w-[220px] text-[13px] leading-relaxed text-[var(--text-muted)]"
           >
             {emptyMessage}
           </p>
@@ -313,7 +321,7 @@ export function PropertiesInspector({
           }
           onClick={handleToggle}
           className={[
-            "flex h-6 w-6 items-center justify-center rounded text-[11px] leading-none transition-colors",
+            "flex h-6 w-5 items-center justify-center rounded-[var(--radius-sm)] text-[11px] leading-none transition-colors",
             "focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-amber)]",
             atTime
               ? "bg-[var(--accent-amber)]/15 text-[var(--accent-amber)]"
@@ -328,7 +336,7 @@ export function PropertiesInspector({
           title="Previous keyframe"
           disabled={!previous}
           onClick={() => previous && jumpTo(previous)}
-          className="flex h-6 w-5 items-center justify-center rounded text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-30"
+          className="flex h-6 w-4 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-30"
         >
           <ChevronLeft size={12} />
         </button>
@@ -338,7 +346,7 @@ export function PropertiesInspector({
           title="Next keyframe"
           disabled={!next}
           onClick={() => next && jumpTo(next)}
-          className="flex h-6 w-5 items-center justify-center rounded text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-30"
+          className="flex h-6 w-4 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-30"
         >
           <ChevronRight size={12} />
         </button>
@@ -346,7 +354,7 @@ export function PropertiesInspector({
           data-testid={`keyframe-count-${property}`}
           aria-label={`${frames.length} keyframes`}
           title={`${frames.length} keyframe${frames.length === 1 ? "" : "s"}`}
-          className="w-4 text-center font-mono text-[9px] tabular-nums text-[var(--text-muted)]"
+          className="w-3.5 text-center font-mono text-[11px] tabular-nums text-[var(--text-muted)]"
         >
           {frames.length}
         </span>
@@ -356,7 +364,7 @@ export function PropertiesInspector({
           value={easingTarget?.easing ?? "linear"}
           disabled={!easingTarget}
           onChange={handleEasingChange}
-          className="h-6 w-[72px] rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 text-[9px] text-[var(--text-secondary)] outline-none focus:border-[var(--accent-amber)] disabled:cursor-not-allowed disabled:opacity-40"
+          className="h-6 w-[68px] whitespace-nowrap rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 text-[11px] text-[var(--text-secondary)] outline-none focus:border-[var(--accent-amber)] disabled:cursor-not-allowed disabled:opacity-40"
         >
           {EASING_TYPES.map((easing) => (
             <option key={easing} value={easing}>
@@ -384,13 +392,13 @@ export function PropertiesInspector({
                 title={`${kf.value} @ ${kf.time.toFixed(2)}s — ${EASING_LABELS[kf.easing]}`}
                 onClick={() => selectKeyframe(clip.id, property, kf.id)}
                 className={[
-                  "flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9px] tabular-nums transition-colors",
+                  "flex items-center gap-1 rounded-[var(--radius-sm)] border px-1.5 py-0.5 font-mono text-[11px] tabular-nums transition-colors",
                   isSelected
                     ? "border-[var(--accent-amber)] bg-[var(--accent-amber)]/15 text-[var(--accent-amber)]"
                     : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]",
                 ].join(" ")}
               >
-                <span aria-hidden="true" className="text-[8px]">
+                <span aria-hidden="true" className="text-[11px] leading-none">
                   ◆
                 </span>
                 {kf.time.toFixed(2)}s
@@ -419,7 +427,7 @@ export function PropertiesInspector({
     const controls = keyframeControls(property, label, value);
     return (
       <div key={`${clip.id}-${property}`} className="space-y-1">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <div className="min-w-0 flex-1">
             <ScrubNumberInput
               label={label}
@@ -485,7 +493,7 @@ export function PropertiesInspector({
           <div key={field.key} className="flex items-center gap-2">
             <label
               htmlFor={fieldId}
-              className="min-w-0 flex-1 truncate text-[11px] font-medium text-[var(--text-secondary)]"
+              className="w-[76px] shrink-0 truncate text-xs font-medium text-[var(--text-secondary)]"
             >
               {field.label}
             </label>
@@ -496,22 +504,22 @@ export function PropertiesInspector({
               onChange={(event) =>
                 updateClipProp(clip.id, field.key, event.target.value)
               }
-              className="w-[132px] shrink-0 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] text-[var(--text-primary)] outline-none transition-colors focus:border-[var(--accent-amber)]"
+              className="min-w-0 flex-1 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-xs text-[var(--text-primary)] outline-none transition-colors focus:border-[var(--accent-amber)]"
             />
           </div>
         );
 
       case "color":
         return (
-          <div key={field.key} className="flex items-center gap-2">
+          <div key={field.key} className="flex items-center justify-between gap-2">
             <label
               htmlFor={fieldId}
-              className="min-w-0 flex-1 truncate text-[11px] font-medium text-[var(--text-secondary)]"
+              className="w-[76px] shrink-0 truncate text-xs font-medium text-[var(--text-secondary)]"
             >
               {field.label}
             </label>
             <div className="flex shrink-0 items-center gap-1.5">
-              <span className="font-mono text-[9px] uppercase text-[var(--text-muted)]">
+              <span className="font-mono text-[11px] text-[var(--text-muted)]">
                 {String(rawValue)}
               </span>
               <input
@@ -521,7 +529,7 @@ export function PropertiesInspector({
                 onChange={(event) =>
                   updateClipProp(clip.id, field.key, event.target.value)
                 }
-                className="h-6 w-8 cursor-pointer rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 outline-none focus:border-[var(--accent-amber)]"
+                className="h-6 w-8 cursor-pointer rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 outline-none focus:border-[var(--accent-amber)]"
               />
             </div>
           </div>
@@ -562,7 +570,7 @@ export function PropertiesInspector({
           <label
             key={field.key}
             htmlFor={fieldId}
-            className="flex cursor-pointer items-center justify-between gap-2 text-[11px] font-medium text-[var(--text-secondary)]"
+            className="flex cursor-pointer items-center justify-between gap-2 text-xs font-medium text-[var(--text-secondary)]"
           >
             <span className="min-w-0 truncate">{field.label}</span>
             <input
@@ -587,7 +595,7 @@ export function PropertiesInspector({
           <div key={field.key} className="flex items-center gap-2">
             <label
               htmlFor={fieldId}
-              className="min-w-0 flex-1 truncate text-[11px] font-medium text-[var(--text-secondary)]"
+              className="w-[76px] shrink-0 truncate text-xs font-medium text-[var(--text-secondary)]"
             >
               {field.label}
             </label>
@@ -597,7 +605,7 @@ export function PropertiesInspector({
               onChange={(event) =>
                 updateClipProp(clip.id, field.key, event.target.value)
               }
-              className="w-[132px] shrink-0 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-1 text-[11px] text-[var(--text-primary)] outline-none focus:border-[var(--accent-amber)]"
+              className="min-w-0 flex-1 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-1 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent-amber)]"
             >
               {options.map((option) => (
                 <option key={option} value={option}>
@@ -620,6 +628,14 @@ export function PropertiesInspector({
       ? Math.max(MIN_DURATION, clip.sourceDuration - clip.sourceIn)
       : undefined;
 
+  const KIND_LABELS: Record<string, string> = {
+    motion_gfx: "Motion GFX",
+    b_cut: "B-Cut",
+    a_cut: "A-Cut",
+    voice: "Voice",
+  };
+  const kindLabel = KIND_LABELS[clip.kind] ?? clip.kind.replace(/_/g, " ");
+
   return (
     <aside
       aria-label="Properties inspector"
@@ -628,26 +644,28 @@ export function PropertiesInspector({
         className ?? "",
       ].join(" ")}
     >
-      <header className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-3 py-2.5">
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 py-2">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <SlidersHorizontal
-              size={13}
-              className="text-[var(--accent-amber)]"
-            />
-            <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
-              Inspector
-            </h2>
-          </div>
-          <p className="mt-0.5 truncate text-xs font-medium text-[var(--text-primary)]">
+          {!hidePanelTitle ? (
+            <div className="mb-0.5 flex items-center gap-2">
+              <SlidersHorizontal
+                size={13}
+                className="text-[var(--accent-amber)]"
+              />
+              <h2 className="text-xs font-semibold text-[var(--text-secondary)]">
+                Inspector
+              </h2>
+            </div>
+          ) : null}
+          <p className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
             {clip.name}
           </p>
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-            {clip.kind.replace(/_/g, " ")}
+        <div className="flex shrink-0 items-center gap-1.5">
+          <span className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+            {kindLabel}
           </span>
-          <span className="font-mono text-[10px] tabular-nums text-[var(--text-muted)]">
+          <span className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
             {localTime.toFixed(2)}s
           </span>
         </div>
@@ -775,7 +793,7 @@ export function PropertiesInspector({
             )}
             <label
               htmlFor={domId("mute", clip.id)}
-              className="flex cursor-pointer items-center justify-between gap-2 pt-0.5 text-[11px] font-medium text-[var(--text-secondary)]"
+              className="flex cursor-pointer items-center justify-between gap-2 pt-0.5 text-xs font-medium text-[var(--text-secondary)]"
             >
               <span>Mute</span>
               <input
@@ -792,7 +810,7 @@ export function PropertiesInspector({
         ) : null}
 
         {template && template.propSchema.length > 0 ? (
-          <Section title="Template Properties" hint={template.name}>
+          <Section title="Template properties" hint={template.name}>
             {template.propSchema.map((field) =>
               renderTemplateField(field)
             )}

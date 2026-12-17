@@ -4,8 +4,8 @@ import {
   useMemo,
   useRef,
   useState,
-  type MouseEvent as ReactMouseEvent,
 } from "react";
+import { AiChatPane } from "../chat/AiChatPane";
 import { LeftWorkbenchPanel } from "../terminal/LeftWorkbenchPanel";
 import { PreviewPanel } from "../preview/PreviewPanel";
 import { RightStudioPanel } from "../chat/RightStudioPanel";
@@ -13,6 +13,7 @@ import { TimelinePanel } from "../timeline/TimelinePanel";
 import { SpeechModal } from "../tts/SpeechModal";
 import { TemplateLibraryDrawer } from "../templates/TemplateLibraryDrawer";
 import type { TerminalProviderOption } from "../terminal/LiveTerminal";
+import { PanelResizer } from "./PanelResizer";
 import { TopBar } from "./TopBar";
 import {
   createProject,
@@ -38,29 +39,71 @@ const WORKBENCH_PROVIDERS: readonly TerminalProviderOption[] = [
   { id: "opencode", displayName: "OpenCode" },
 ];
 
-const MIN_LEFT = 220;
-const MAX_LEFT = 520;
+const LAYOUT_STORAGE_KEY = "cutcode.layout.v1";
+
+const DEFAULT_LEFT = 340;
+const MIN_LEFT = 280;
+const MAX_LEFT = 560;
+
+const DEFAULT_RIGHT = 300;
 const MIN_RIGHT = 260;
-const MAX_RIGHT = 560;
-const MIN_BOTTOM = 160;
-const MAX_BOTTOM = 560;
+const MAX_RIGHT = 480;
+
+const DEFAULT_BOTTOM = 320;
+const MIN_BOTTOM = 200;
+const MAX_BOTTOM = 600;
+
+interface SavedLayout {
+  leftWidth: number;
+  rightWidth: number;
+  bottomHeight: number;
+  leftOpen: boolean;
+  rightOpen: boolean;
+}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }
 
-function startWindowDrag(
-  onMove: (event: MouseEvent) => void,
-  onEnd?: () => void,
-): void {
-  const handleMove = (event: MouseEvent) => onMove(event);
-  const handleUp = () => {
-    window.removeEventListener("mousemove", handleMove);
-    window.removeEventListener("mouseup", handleUp);
-    onEnd?.();
+function readInitialLayout(): SavedLayout {
+  const defaultRightOpen =
+    typeof window !== "undefined" && typeof window.innerWidth === "number"
+      ? window.innerWidth >= 1024
+      : true;
+  const fallback: SavedLayout = {
+    leftWidth: DEFAULT_LEFT,
+    rightWidth: DEFAULT_RIGHT,
+    bottomHeight: DEFAULT_BOTTOM,
+    leftOpen: true,
+    rightOpen: defaultRightOpen,
   };
-  window.addEventListener("mousemove", handleMove);
-  window.addEventListener("mouseup", handleUp);
+  try {
+    if (typeof window === "undefined" || !window.localStorage) return fallback;
+    const raw = window.localStorage.getItem(LAYOUT_STORAGE_KEY);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<SavedLayout>;
+    if (!parsed || typeof parsed !== "object") return fallback;
+    return {
+      leftWidth:
+        typeof parsed.leftWidth === "number" && Number.isFinite(parsed.leftWidth)
+          ? clamp(parsed.leftWidth, MIN_LEFT, MAX_LEFT)
+          : fallback.leftWidth,
+      rightWidth:
+        typeof parsed.rightWidth === "number" && Number.isFinite(parsed.rightWidth)
+          ? clamp(parsed.rightWidth, MIN_RIGHT, MAX_RIGHT)
+          : fallback.rightWidth,
+      bottomHeight:
+        typeof parsed.bottomHeight === "number" && Number.isFinite(parsed.bottomHeight)
+          ? clamp(parsed.bottomHeight, MIN_BOTTOM, MAX_BOTTOM)
+          : fallback.bottomHeight,
+      leftOpen:
+        typeof parsed.leftOpen === "boolean" ? parsed.leftOpen : fallback.leftOpen,
+      rightOpen:
+        typeof parsed.rightOpen === "boolean" ? parsed.rightOpen : fallback.rightOpen,
+    };
+  } catch {
+    return fallback;
+  }
 }
 
 /**
@@ -138,47 +181,29 @@ export function AppShell() {
     [],
   );
 
-  // Resizable panel dimensions.
-  const [leftWidth, setLeftWidth] = useState(300);
-  const [rightWidth, setRightWidth] = useState(340);
-  const [bottomHeight, setBottomHeight] = useState(270);
+  // Resizable & collapsible panel dimensions persisted to localStorage.
+  const [initialLayout] = useState<SavedLayout>(() => readInitialLayout());
+  const [leftWidth, setLeftWidth] = useState(initialLayout.leftWidth);
+  const [rightWidth, setRightWidth] = useState(initialLayout.rightWidth);
+  const [bottomHeight, setBottomHeight] = useState(initialLayout.bottomHeight);
+  const [leftOpen, setLeftOpen] = useState(initialLayout.leftOpen);
+  const [rightOpen, setRightOpen] = useState(initialLayout.rightOpen);
 
-  const beginLeftResize = (event: ReactMouseEvent) => {
-    event.preventDefault();
-    const startX = event.clientX;
-    const startWidth = leftWidth;
-    startWindowDrag((moveEvent) => {
-      setLeftWidth(
-        clamp(startWidth + (moveEvent.clientX - startX), MIN_LEFT, MAX_LEFT),
-      );
-    });
-  };
-
-  const beginRightResize = (event: ReactMouseEvent) => {
-    event.preventDefault();
-    const startX = event.clientX;
-    const startWidth = rightWidth;
-    startWindowDrag((moveEvent) => {
-      setRightWidth(
-        clamp(startWidth - (moveEvent.clientX - startX), MIN_RIGHT, MAX_RIGHT),
-      );
-    });
-  };
-
-  const beginBottomResize = (event: ReactMouseEvent) => {
-    event.preventDefault();
-    const startY = event.clientY;
-    const startHeight = bottomHeight;
-    startWindowDrag((moveEvent) => {
-      setBottomHeight(
-        clamp(
-          startHeight - (moveEvent.clientY - startY),
-          MIN_BOTTOM,
-          MAX_BOTTOM,
-        ),
-      );
-    });
-  };
+  useEffect(() => {
+    try {
+      if (typeof window === "undefined" || !window.localStorage) return;
+      const payload: SavedLayout = {
+        leftWidth,
+        rightWidth,
+        bottomHeight,
+        leftOpen,
+        rightOpen,
+      };
+      window.localStorage.setItem(LAYOUT_STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // Best-effort persistence.
+    }
+  }, [leftWidth, rightWidth, bottomHeight, leftOpen, rightOpen]);
 
   const handleNewProject = async () => {
     try {
@@ -271,44 +296,53 @@ export function AppShell() {
         saving={saving}
         statusMessage={statusMessage ?? (sync.syncError ? null : undefined)}
         errorMessage={errorMessage ?? sync.syncError}
+        leftOpen={leftOpen}
+        rightOpen={rightOpen}
+        onToggleLeft={() => setLeftOpen((prev) => !prev)}
+        onToggleRight={() => setRightOpen((prev) => !prev)}
       />
 
-      {/* Upper row: left workbench | center preview | right chat + inspector */}
+      {/* Upper row: left assistant/workbench | center preview | right inspector */}
       <div className="flex min-h-0 flex-1">
-        <aside
-          aria-label="AI Workbench"
-          className="flex min-h-0 min-w-0 shrink-0 flex-col border-r"
-          style={{
-            width: leftWidth,
-            borderColor: "var(--border-subtle)",
-            backgroundColor: "var(--bg-panel)",
-          }}
-        >
-          <LeftWorkbenchPanel
-            projectRoot={projectRoot}
-            motionFiles={motionFiles}
-            onMotionFilesChange={(files) => setLocalMotionFiles(files)}
-            onSaveMotionFile={(entry) => {
-              void refreshMotionFiles();
-              notify(`Saved ${entry.relativePath}`);
-            }}
-            providers={WORKBENCH_PROVIDERS}
-            providerId={providerId}
-            onProviderChange={setProviderId}
-            activeProviderName={activeProviderName}
-            className="h-full"
-          />
-        </aside>
+        {leftOpen ? (
+          <>
+            <aside
+              aria-label="AI Workbench"
+              className="flex min-h-0 min-w-0 shrink-0 flex-col"
+              style={{
+                width: leftWidth,
+                backgroundColor: "var(--bg-panel)",
+              }}
+            >
+              <LeftWorkbenchPanel
+                projectRoot={projectRoot}
+                motionFiles={motionFiles}
+                onMotionFilesChange={(files) => setLocalMotionFiles(files)}
+                onSaveMotionFile={(entry) => {
+                  void refreshMotionFiles();
+                  notify(`Saved ${entry.relativePath}`);
+                }}
+                providers={WORKBENCH_PROVIDERS}
+                providerId={providerId}
+                onProviderChange={setProviderId}
+                activeProviderName={activeProviderName}
+                assistant={<AiChatPane projectRoot={projectRoot ?? undefined} />}
+                defaultTab="assistant"
+                className="h-full"
+              />
+            </aside>
 
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize AI workbench"
-          title="Drag to resize AI workbench"
-          onMouseDown={beginLeftResize}
-          className="w-1 shrink-0 cursor-col-resize transition-colors hover:bg-[var(--accent-amber)]"
-          style={{ backgroundColor: "var(--border-subtle)" }}
-        />
+            <PanelResizer
+              orientation="vertical"
+              label="Resize assistant panel"
+              value={leftWidth}
+              min={MIN_LEFT}
+              max={MAX_LEFT}
+              defaultValue={DEFAULT_LEFT}
+              onChange={setLeftWidth}
+            />
+          </>
+        ) : null}
 
         <main
           aria-label="Center preview"
@@ -321,45 +355,50 @@ export function AppShell() {
           />
         </main>
 
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize inspector"
-          title="Drag to resize chat and inspector"
-          onMouseDown={beginRightResize}
-          className="w-1 shrink-0 cursor-col-resize transition-colors hover:bg-[var(--accent-amber)]"
-          style={{ backgroundColor: "var(--border-subtle)" }}
-        />
+        {rightOpen ? (
+          <>
+            <PanelResizer
+              orientation="vertical"
+              label="Resize inspector"
+              value={rightWidth}
+              min={MIN_RIGHT}
+              max={MAX_RIGHT}
+              defaultValue={DEFAULT_RIGHT}
+              invert
+              onChange={setRightWidth}
+            />
 
-        <aside
-          aria-label="AI Chat and Inspector"
-          className="flex min-h-0 min-w-0 shrink-0 flex-col border-l"
-          style={{
-            width: rightWidth,
-            borderColor: "var(--border-subtle)",
-          }}
-        >
-          <RightStudioPanel projectRoot={projectRoot} />
-        </aside>
+            <aside
+              aria-label="Inspector"
+              className="flex min-h-0 min-w-0 shrink-0 flex-col"
+              style={{
+                width: rightWidth,
+                backgroundColor: "var(--bg-panel)",
+              }}
+            >
+              <RightStudioPanel />
+            </aside>
+          </>
+        ) : null}
       </div>
 
       {/* Bottom zone: full-width multi-track timeline */}
-      <div
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label="Resize timeline"
-        title="Drag to resize timeline"
-        onMouseDown={beginBottomResize}
-        className="h-1 shrink-0 cursor-row-resize transition-colors hover:bg-[var(--accent-amber)]"
-        style={{ backgroundColor: "var(--border-subtle)" }}
+      <PanelResizer
+        orientation="horizontal"
+        label="Resize timeline"
+        value={bottomHeight}
+        min={MIN_BOTTOM}
+        max={MAX_BOTTOM}
+        defaultValue={DEFAULT_BOTTOM}
+        invert
+        onChange={setBottomHeight}
       />
 
       <section
         aria-label="Timeline"
-        className="flex min-h-0 shrink-0 flex-col border-t"
+        className="flex min-h-0 shrink-0 flex-col"
         style={{
           height: bottomHeight,
-          borderColor: "var(--border-subtle)",
           backgroundColor: "var(--bg-panel)",
         }}
       >

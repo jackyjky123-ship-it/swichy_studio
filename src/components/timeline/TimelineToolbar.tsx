@@ -53,7 +53,7 @@ function ToolbarButton({
       title={title}
       aria-pressed={pressed}
       onClick={onClick}
-      className={`inline-flex h-7 items-center justify-center rounded-md border text-[11px] font-medium transition-colors hover:bg-[var(--bg-elevated)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-amber)] ${
+      className={`inline-flex h-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border text-xs font-medium transition-colors hover:bg-[var(--bg-elevated)] focus:outline-none ${
         children ? "gap-1.5 px-2" : "w-7"
       } ${className ?? ""}`}
       style={{
@@ -105,10 +105,11 @@ export function TimelineToolbar({
       role="toolbar"
       aria-label="Timeline toolbar"
       data-testid="timeline-toolbar"
-      className={`flex flex-wrap items-center gap-1 border-b px-2 py-1.5 ${
+      className={`flex shrink-0 flex-nowrap items-center gap-1 overflow-x-auto border-b px-2 ${
         className ?? ""
       }`}
       style={{
+        height: "var(--panel-header-h)",
         backgroundColor: "var(--bg-panel)",
         borderColor: "var(--border-subtle)",
       }}
@@ -191,7 +192,7 @@ export function TimelineToolbar({
         style={{ accentColor: "var(--accent-amber)" }}
       />
       <span
-        className="w-8 shrink-0 text-right tabular-nums text-[10px]"
+        className="w-8 shrink-0 text-right font-mono text-[11px] tabular-nums"
         style={{ color: "var(--text-muted)" }}
         aria-hidden="true"
       >
@@ -210,14 +211,14 @@ export function TimelineToolbar({
         onClick={() => zoomFit(viewportWidth)}
       />
 
-      <div className="ml-auto flex items-center">
+      <div className="ml-auto flex shrink-0 items-center pl-2">
         <button
           type="button"
           aria-label="Speech"
           title="Speech (TTS)"
           data-testid="toolbar-speech"
           onClick={() => onOpenSpeech?.()}
-          className="inline-flex h-7 items-center gap-1.5 rounded-md border px-2.5 text-[11px] font-semibold transition-colors hover:bg-[var(--bg-elevated)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-amber)]"
+          className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 text-xs font-semibold transition-colors hover:bg-[var(--bg-elevated)] focus:outline-none"
           style={{
             color: "var(--track-voice)",
             borderColor:

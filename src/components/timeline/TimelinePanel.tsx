@@ -153,12 +153,11 @@ export function TimelinePanel({
     <section
       aria-label="Timeline"
       data-testid="timeline-panel"
-      className={`flex h-full min-h-[240px] w-full flex-col overflow-hidden ${
+      className={`flex h-full min-h-[180px] w-full flex-col overflow-hidden ${
         className ?? ""
       }`}
       style={{
         backgroundColor: "var(--bg-panel)",
-        borderTop: "1px solid var(--border-strong)",
       }}
     >
       <TimelineToolbar
@@ -190,13 +189,13 @@ export function TimelinePanel({
               }}
             >
               <span
-                className="text-[9px] font-semibold uppercase tracking-widest"
+                className="text-xs font-semibold"
                 style={{ color: "var(--text-muted)" }}
               >
                 Timeline
               </span>
               <span
-                className="tabular-nums text-[10px]"
+                className="tabular-nums text-[11px]"
                 style={{
                   color: "var(--accent-amber)",
                   fontFamily: "var(--font-mono)",

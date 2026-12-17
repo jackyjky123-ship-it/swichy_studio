@@ -159,7 +159,7 @@ export function TemplateLibraryDrawer({
         role="dialog"
         aria-modal="true"
         aria-label="Template Library"
-        className="absolute bottom-0 right-0 top-12 flex w-full max-w-[390px] flex-col border-l shadow-2xl"
+        className="absolute bottom-0 right-0 top-11 flex w-full max-w-[390px] flex-col rounded-tl-[var(--radius-lg)] border-l shadow-2xl"
         style={{
           backgroundColor: "var(--bg-panel)",
           borderColor: "var(--border-subtle)",
@@ -169,14 +169,14 @@ export function TemplateLibraryDrawer({
           className="flex h-11 shrink-0 items-center justify-between border-b px-3"
           style={{ borderColor: "var(--border-subtle)" }}
         >
-          <div className="flex items-center gap-2 text-sm font-semibold">
+          <div className="flex items-center gap-2 text-[15px] font-semibold">
             <LayoutTemplate
               className="h-4 w-4"
               style={{ color: "var(--accent-amber)" }}
             />
             Template Library
             <span
-              className="rounded px-1.5 py-0.5 font-mono text-[10px]"
+              className="rounded-[var(--radius-sm)] px-1.5 py-0.5 font-mono text-[11px]"
               style={{
                 backgroundColor: "var(--bg-surface)",
                 color: "var(--text-secondary)",
@@ -290,7 +290,7 @@ export function TemplateLibraryDrawer({
                 </div>
 
                 <div
-                  className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px]"
+                  className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]"
                   style={{ color: "var(--text-muted)" }}
                 >
                   {template.category && (

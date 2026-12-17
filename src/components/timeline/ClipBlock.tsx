@@ -20,8 +20,8 @@ import {
   getKeyframedProperties,
 } from "./KeyframeLane";
 
-export const CLIP_HEIGHT = 56;
-export const TRACK_LANE_PADDING = 10;
+export const CLIP_HEIGHT = 44;
+export const TRACK_LANE_PADDING = 8;
 const SNAP_PIXEL_THRESHOLD = 8;
 
 export const TRACK_COLOR_VAR: Record<TrackKind, string> = {
@@ -71,7 +71,7 @@ function WaveformBars({
   const data =
     peaks && peaks.length > 0 ? peaks : FALLBACK_WAVEFORM;
   const count = data.length;
-  const viewHeight = 24;
+  const viewHeight = 18;
 
   return (
     <svg
@@ -79,7 +79,7 @@ function WaveformBars({
       aria-hidden="true"
       viewBox={`0 0 ${count} ${viewHeight}`}
       preserveAspectRatio="none"
-      className="pointer-events-none absolute bottom-0 left-0 right-0 h-7 w-full"
+      className="pointer-events-none absolute bottom-0 left-0 right-0 h-5 w-full"
       style={{ color: "var(--track-voice)", opacity: 0.38 }}
     >
       {data.map((raw, index) => {
@@ -368,7 +368,7 @@ export function ClipBlock({
             style={{ color }}
           />
           <span
-            className="truncate text-[11px] font-semibold leading-tight"
+            className="truncate text-xs font-semibold leading-tight"
             style={{
               color: "var(--text-primary)",
               textDecoration: effectivelyMuted ? "line-through" : undefined,
@@ -424,11 +424,11 @@ export function ClipBlock({
         </div>
 
         <div
-          className="relative z-10 mt-0.5 flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap text-[9px] leading-tight"
+          className="relative z-10 mt-0.5 flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap text-[11px] leading-tight"
           style={{ color: "var(--text-secondary)" }}
         >
           <span
-            className="shrink-0 font-semibold uppercase tracking-wide"
+            className="shrink-0 font-semibold"
             style={{ color }}
           >
             {KIND_LABELS[clip.kind]}

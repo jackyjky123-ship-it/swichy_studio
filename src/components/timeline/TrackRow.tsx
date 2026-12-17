@@ -57,7 +57,7 @@ function FlagButton({
       title={label}
       aria-pressed={pressed}
       onClick={onClick}
-      className="flex h-5 w-5 items-center justify-center rounded border text-[10px] transition-colors hover:bg-[var(--bg-elevated)] focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-amber)]"
+      className="flex h-[22px] w-[22px] items-center justify-center rounded-[var(--radius-sm)] border text-[11px] transition-colors hover:bg-[var(--bg-elevated)] focus:outline-none"
       style={{
         color: pressed ? activeColor : "var(--text-muted)",
         backgroundColor: pressed
@@ -133,7 +133,7 @@ export function TrackRow({
       style={{ width: TRACK_HEADER_WIDTH + timelineWidth }}
     >
       <div
-        className="sticky left-0 z-30 flex shrink-0 flex-col justify-center gap-1.5 border-r px-2.5"
+        className="sticky left-0 z-30 flex shrink-0 flex-col justify-center gap-1 border-r px-2.5"
         style={{
           width: TRACK_HEADER_WIDTH,
           backgroundColor: track.hidden ? "var(--bg-canvas)" : "var(--bg-panel)",
@@ -144,14 +144,14 @@ export function TrackRow({
         <div className="flex min-w-0 items-center gap-1.5">
           <span
             aria-hidden="true"
-            className="h-3.5 w-1 shrink-0 rounded-full"
+            className="h-3 w-1 shrink-0 rounded-full"
             style={{
               backgroundColor: color,
               opacity: track.hidden ? 0.4 : 1,
             }}
           />
           <span
-            className="truncate text-[11px] font-semibold tracking-wide"
+            className="truncate text-xs font-semibold"
             style={{
               color: track.hidden
                 ? "var(--text-muted)"

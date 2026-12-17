@@ -38,6 +38,8 @@ export interface LiveTerminalProps {
   activeProviderName?: string;
   /** Notifies the parent when the PTY session starts/stops running. */
   onRunningChange?: (running: boolean) => void;
+  /** Whether the terminal panel is currently visible (prevents xterm fit errors while hidden). */
+  visible?: boolean;
   className?: string;
 }
 
@@ -114,6 +116,7 @@ export function LiveTerminal({
   onProviderChange,
   activeProviderName,
   onRunningChange,
+  visible = true,
   className = "",
 }: LiveTerminalProps) {
   const [status, setStatus] = useState<TerminalStatus>("idle");
@@ -127,7 +130,36 @@ export function LiveTerminal({
   const fitAddonRef = useRef<FitAddon | null>(null);
   const sessionIdRef = useRef<string | null>(null);
   const statusRef = useRef<TerminalStatus>("idle");
+  const visibleRef = useRef(visible);
   const onRunningChangeRef = useRef(onRunningChange);
+
+  useEffect(() => {
+    visibleRef.current = visible;
+    if (!visible) return;
+    const container = containerRef.current;
+    const fitAddon = fitAddonRef.current;
+    const term = terminalRef.current;
+    if (!container || !fitAddon || !term) return;
+    const frame = requestAnimationFrame(() => {
+      if (!visibleRef.current) return;
+      try {
+        fitAddon.fit();
+      } catch {
+        // Ignore fit failures in headless environments.
+      }
+      const cols = Math.max(2, Math.floor(Number(term.cols) || 80));
+      const rows = Math.max(1, Math.floor(Number(term.rows) || 24));
+      const sessionId = sessionIdRef.current;
+      if (sessionId) {
+        try {
+          ignoreRejected(ptyResize(sessionId, cols, rows));
+        } catch {
+          // Ignore resize errors.
+        }
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [visible]);
 
   useEffect(() => {
     onRunningChangeRef.current = onRunningChange;
@@ -155,12 +187,12 @@ export function LiveTerminal({
         cursorBlink: true,
         convertEol: true,
         fontFamily:
-          '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
+          '"JetBrains Mono Variable", ui-monospace, monospace',
         fontSize: 12,
         lineHeight: 1.25,
         scrollback: 5000,
         theme: {
-          background: readCssVar("--bg-canvas", "#0B0D10"),
+          background: readCssVar("--bg-sunken", "#0B0D10"),
           foreground: readCssVar("--text-primary", "#F1F5F9"),
           cursor: readCssVar("--track-motion", "#38BDF8"),
           cursorAccent: readCssVar("--bg-canvas", "#0B0D10"),
@@ -198,6 +230,7 @@ export function LiveTerminal({
     const isCancelled = () => disposed;
 
     const fitAndResize = () => {
+      if (!visibleRef.current) return;
       try {
         fitAddon.fit();
       } catch {
@@ -325,10 +358,12 @@ export function LiveTerminal({
     if (statusRef.current === "running") return;
     const term = terminalRef.current;
     const fitAddon = fitAddonRef.current;
-    try {
-      fitAddon?.fit();
-    } catch {
-      // Ignore fit failures.
+    if (visibleRef.current) {
+      try {
+        fitAddon?.fit();
+      } catch {
+        // Ignore fit failures.
+      }
     }
     const cols = Math.max(2, Math.floor(Number(term?.cols) || 80));
     const rows = Math.max(1, Math.floor(Number(term?.rows) || 24));
@@ -436,7 +471,7 @@ export function LiveTerminal({
           </span>
           <span
             data-testid="terminal-status"
-            className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider"
+            className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold"
             style={{
               color: statusColor,
               backgroundColor: "var(--bg-surface)",
@@ -447,7 +482,7 @@ export function LiveTerminal({
         </div>
         <select
           aria-label="AI provider"
-          className="max-w-[7.5rem] shrink-0 rounded border px-1.5 py-0.5 text-[10px] outline-none"
+          className="max-w-[7.5rem] shrink-0 rounded border px-1.5 py-0.5 text-[11px] outline-none"
           style={{
             backgroundColor: "var(--bg-surface)",
             borderColor: "var(--border-subtle)",
@@ -478,7 +513,7 @@ export function LiveTerminal({
           onClick={() => void handleLaunch()}
           disabled={status === "running"}
           title="Launch the selected CLI in the project folder"
-          className="flex items-center gap-1 rounded border px-2 py-1 text-[10px] font-semibold transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-1 text-[11px] font-semibold transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
           style={{
             backgroundColor: "var(--track-motion)",
             borderColor: "var(--track-motion)",
@@ -493,7 +528,7 @@ export function LiveTerminal({
           onClick={() => void handleStop()}
           disabled={status !== "running"}
           title="Stop the running CLI process"
-          className="flex items-center gap-1 rounded border px-2 py-1 text-[10px] font-semibold transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-1 text-[11px] font-semibold transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
           style={{
             backgroundColor: "var(--bg-elevated)",
             borderColor: "var(--border-subtle)",
@@ -507,7 +542,7 @@ export function LiveTerminal({
           type="button"
           onClick={handleClear}
           title="Clear terminal output"
-          className="flex items-center gap-1 rounded border px-2 py-1 text-[10px] font-semibold transition-opacity hover:opacity-90"
+          className="flex items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-1 text-[11px] font-semibold transition-opacity hover:opacity-90"
           style={{
             backgroundColor: "var(--bg-elevated)",
             borderColor: "var(--border-subtle)",
@@ -522,10 +557,10 @@ export function LiveTerminal({
       {errorMessage ? (
         <div
           role="alert"
-          className="shrink-0 border-b px-2.5 py-1.5 text-[10px]"
+          className="shrink-0 border-b px-2.5 py-1.5 text-[11px]"
           style={{
             borderColor: "var(--border-subtle)",
-            backgroundColor: "var(--bg-canvas)",
+            backgroundColor: "var(--bg-sunken)",
             color: "var(--accent-danger)",
           }}
         >
@@ -535,7 +570,7 @@ export function LiveTerminal({
 
       <div
         className="relative min-h-0 flex-1"
-        style={{ backgroundColor: "var(--bg-canvas)" }}
+        style={{ backgroundColor: "var(--bg-sunken)" }}
       >
         <div
           ref={containerRef}

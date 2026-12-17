@@ -694,7 +694,7 @@ export function ExportModal({
         role="dialog"
         aria-modal="true"
         aria-label="Export MP4 Video"
-        className="flex w-full max-w-lg flex-col overflow-hidden rounded-lg border shadow-2xl"
+        className="flex w-full max-w-lg flex-col overflow-hidden rounded-[var(--radius-lg)] border shadow-2xl"
         style={{
           backgroundColor: "var(--bg-panel)",
           borderColor: "var(--border-strong)",
@@ -712,7 +712,7 @@ export function ExportModal({
               style={{ color: "var(--accent-amber)" }}
               aria-hidden="true"
             />
-            <h2 className="text-sm font-semibold tracking-tight">
+            <h2 className="text-[15px] font-semibold tracking-tight">
               Export MP4 Video
             </h2>
           </div>
@@ -869,7 +869,7 @@ export function ExportModal({
           >
             <div className="flex items-center justify-between gap-2">
               <span
-                className="text-[11px] font-semibold uppercase tracking-wider"
+                className="text-xs font-semibold"
                 style={{ color: progressColor }}
                 data-testid="export-status"
               >
@@ -901,7 +901,7 @@ export function ExportModal({
               />
             </div>
             <div
-              className="flex items-center justify-between gap-2 font-mono text-[10px] tabular-nums"
+              className="flex items-center justify-between gap-2 font-mono text-[11px] tabular-nums"
               style={{ color: "var(--text-muted)" }}
             >
               <span className="truncate">
@@ -958,7 +958,7 @@ export function ExportModal({
               <div className="min-w-0">
                 <div className="font-medium">Export complete</div>
                 <div
-                  className="break-all font-mono text-[10px]"
+                  className="break-all font-mono text-[11px]"
                   style={{ color: "var(--text-secondary)" }}
                   data-testid="export-success-path"
                 >

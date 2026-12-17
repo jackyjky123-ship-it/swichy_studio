@@ -107,7 +107,9 @@ describe("CutCode Studio AppIntegration", () => {
 
     const workbench = screen.getByLabelText("AI Workbench");
     expect(workbench).toBeInTheDocument();
-    expect(within(workbench).getByText("Live Terminal")).toBeInTheDocument();
+    expect(
+      within(workbench).getByRole("tab", { name: "Live Terminal" }),
+    ).toBeInTheDocument();
 
     expect(screen.getByTestId("preview-panel")).toBeInTheDocument();
     expect(screen.getByTestId("right-studio-panel")).toBeInTheDocument();

@@ -449,7 +449,7 @@ export function SpeechModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby={`${idBase}-title`}
-        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-panel)] text-[var(--text-primary)] shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-[var(--radius-lg)] border border-[var(--border-strong)] bg-[var(--bg-panel)] text-[var(--text-primary)] shadow-2xl"
       >
         <header className="flex items-start justify-between gap-4 border-b border-[var(--border-subtle)] px-5 py-4">
           <div className="flex items-start gap-3">
@@ -459,7 +459,7 @@ export function SpeechModal({
             <div>
               <h2
                 id={`${idBase}-title`}
-                className="text-sm font-semibold tracking-tight text-[var(--text-primary)]"
+                className="text-[15px] font-semibold tracking-tight text-[var(--text-primary)]"
               >
                 Gemini TTS Speech
               </h2>
@@ -484,7 +484,7 @@ export function SpeechModal({
             <div className="space-y-1.5">
               <label
                 htmlFor={`${idBase}-model`}
-                className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]"
+                className="text-xs font-semibold text-[var(--text-secondary)]"
               >
                 Model
               </label>
@@ -494,7 +494,7 @@ export function SpeechModal({
                 onChange={(event) =>
                   setModel(event.target.value as TtsModelId)
                 }
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent-amber)]"
+                className="w-full rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs text-[var(--text-primary)] outline-none focus:border-[var(--accent-amber)]"
               >
                 {MODEL_OPTIONS.map((option) => (
                   <option key={option.id} value={option.id}>
@@ -503,7 +503,7 @@ export function SpeechModal({
                   </option>
                 ))}
               </select>
-              <p className="min-h-[14px] text-[10px] text-[var(--text-muted)]">
+              <p className="min-h-[14px] text-[11px] text-[var(--text-muted)]">
                 {selectedModel.description}
                 {selectedModel.badge ? (
                   <span className="ml-1.5 rounded bg-[var(--accent-amber)]/15 px-1.5 py-0.5 font-semibold text-[var(--accent-amber)]">
@@ -516,7 +516,7 @@ export function SpeechModal({
             <div className="space-y-1.5">
               <label
                 htmlFor={`${idBase}-style`}
-                className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]"
+                className="text-xs font-semibold text-[var(--text-secondary)]"
               >
                 Style Prompt
               </label>
@@ -526,9 +526,9 @@ export function SpeechModal({
                 value={stylePrompt}
                 onChange={(event) => setStylePrompt(event.target.value)}
                 placeholder="e.g. Warm, confident narrator with a smile"
-                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-amber)]"
+                className="w-full rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 py-2 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-amber)]"
               />
-              <p className="min-h-[14px] text-[10px] text-[var(--text-muted)]">
+              <p className="min-h-[14px] text-[11px] text-[var(--text-muted)]">
                 Optional delivery direction passed with the script.
               </p>
             </div>
@@ -536,10 +536,10 @@ export function SpeechModal({
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+              <span className="text-xs font-semibold text-[var(--text-secondary)]">
                 Voice
               </span>
-              <span className="text-[10px] text-[var(--text-muted)]">
+              <span className="text-[11px] text-[var(--text-muted)]">
                 {VOICE_DESCRIPTIONS[voice]}
               </span>
             </div>
@@ -558,7 +558,7 @@ export function SpeechModal({
                     title={VOICE_DESCRIPTIONS[voiceName]}
                     onClick={() => setVoice(voiceName)}
                     className={[
-                      "rounded-lg border px-2 py-1.5 text-[11px] font-medium transition-colors",
+                      "rounded-[var(--radius-sm)] border px-2 py-1.5 text-[11px] font-medium transition-colors",
                       active
                         ? "border-[var(--accent-amber)] bg-[var(--accent-amber)]/15 text-[var(--accent-amber)]"
                         : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]",
@@ -574,7 +574,7 @@ export function SpeechModal({
           <div className="space-y-1.5">
             <label
               htmlFor={`${idBase}-script`}
-              className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]"
+              className="text-xs font-semibold text-[var(--text-secondary)]"
             >
               Script
             </label>
@@ -588,9 +588,9 @@ export function SpeechModal({
               onChange={(event) => setScript(event.target.value)}
               rows={5}
               placeholder="Type or paste the narration script here…"
-              className="w-full resize-y rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 text-xs leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-amber)]"
+              className="w-full resize-y rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2.5 text-[13px] leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-amber)]"
             />
-            <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[var(--text-muted)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
               <div className="flex flex-wrap items-center gap-1">
                 <span className="mr-1">Vocal tags:</span>
                 {TTS_VOCAL_TAGS.map((tag) => (
@@ -599,7 +599,7 @@ export function SpeechModal({
                     type="button"
                     title={`Insert ${tag}`}
                     onClick={() => insertVocalTag(tag)}
-                    className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-amber)] hover:text-[var(--accent-amber)]"
+                    className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-amber)] hover:text-[var(--accent-amber)]"
                   >
                     {tag}
                   </button>
@@ -620,9 +620,9 @@ export function SpeechModal({
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+            <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                <span className="text-xs font-semibold text-[var(--text-secondary)]">
                   Daily Quota
                 </span>
                 <span
@@ -664,13 +664,13 @@ export function SpeechModal({
               )}
             </div>
 
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+            <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
               <div className="flex items-center gap-1.5">
                 <KeyRound
                   size={12}
                   className="text-[var(--accent-amber)]"
                 />
-                <span className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[var(--text-muted)]">
+                <span className="text-xs font-semibold text-[var(--text-secondary)]">
                   Gemini API Key
                 </span>
               </div>
@@ -688,7 +688,7 @@ export function SpeechModal({
                 ) : null}
                 <span>{statusText}</span>
                 {apiKeyStatus?.maskedKey ? (
-                  <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                  <span className="font-mono text-[11px] text-[var(--text-muted)]">
                     {apiKeyStatus.maskedKey}
                   </span>
                 ) : null}
@@ -713,24 +713,24 @@ export function SpeechModal({
                   }}
                   placeholder="AIza…"
                   autoComplete="off"
-                  className="min-w-0 flex-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-1 text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-amber)]"
+                  className="min-w-0 flex-1 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-1 text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:border-[var(--accent-amber)]"
                 />
                 <button
                   type="button"
                   onClick={() => void handleSaveApiKey()}
                   disabled={savingKey}
-                  className="shrink-0 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-1 text-[10px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-amber)] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="shrink-0 rounded-[var(--radius-sm)] border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2 py-1 text-[11px] font-medium text-[var(--text-primary)] transition-colors hover:border-[var(--accent-amber)] disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {savingKey ? "Saving…" : "Save API Key"}
                 </button>
               </div>
               {keyError ? (
-                <p role="alert" className="mt-1.5 text-[10px] text-[var(--accent-danger)]">
+                <p role="alert" className="mt-1.5 text-[11px] text-[var(--accent-danger)]">
                   {keyError}
                 </p>
               ) : null}
               {keyMessage ? (
-                <p role="status" className="mt-1.5 text-[10px] text-[var(--accent-success)]">
+                <p role="status" className="mt-1.5 text-[11px] text-[var(--accent-success)]">
                   {keyMessage}
                 </p>
               ) : null}
@@ -741,13 +741,13 @@ export function SpeechModal({
             <div
               role="alert"
               data-testid="tts-cooldown"
-              className="rounded-xl border border-[var(--accent-danger)]/50 bg-[var(--accent-danger)]/10 px-3 py-2 text-[11px] text-[var(--accent-danger)]"
+              className="rounded-[var(--radius-md)] border border-[var(--accent-danger)]/50 bg-[var(--accent-danger)]/10 px-3 py-2 text-[11px] text-[var(--accent-danger)]"
             >
               <div className="font-medium">
                 Rate limited — retry in {cooldown}s
               </div>
               {cooldownDetail ? (
-                <div className="mt-0.5 text-[10px] opacity-80">
+                <div className="mt-0.5 text-[11px] opacity-80">
                   {cooldownDetail}
                 </div>
               ) : null}
@@ -757,14 +757,14 @@ export function SpeechModal({
           {error ? (
             <div
               role="alert"
-              className="rounded-xl border border-[var(--accent-danger)]/50 bg-[var(--accent-danger)]/10 px-3 py-2 text-[11px] text-[var(--accent-danger)]"
+              className="rounded-[var(--radius-md)] border border-[var(--accent-danger)]/50 bg-[var(--accent-danger)]/10 px-3 py-2 text-[11px] text-[var(--accent-danger)]"
             >
               {error}
             </div>
           ) : null}
 
           {result ? (
-            <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+            <div className="space-y-2 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-medium text-[var(--text-primary)]">
                   <AudioLines
@@ -773,16 +773,16 @@ export function SpeechModal({
                   />
                   Generated Speech
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5 text-[9px] font-semibold uppercase tracking-wider">
-                  <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-[var(--text-secondary)]">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+                  <span className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono text-[11px] tabular-nums text-[var(--text-secondary)]">
                     {result.durationSec.toFixed(2)}s
                   </span>
-                  <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-1.5 py-0.5 text-[var(--text-secondary)]">
+                  <span className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-1.5 py-0.5 text-[var(--text-secondary)]">
                     {result.chunksCount}{" "}
                     {result.chunksCount === 1 ? "chunk" : "chunks"}
                   </span>
                   {result.cached ? (
-                    <span className="rounded border border-[var(--accent-amber)]/40 bg-[var(--accent-amber)]/15 px-1.5 py-0.5 text-[var(--accent-amber)]">
+                    <span className="rounded-[var(--radius-sm)] border border-[var(--accent-amber)]/40 bg-[var(--accent-amber)]/15 px-1.5 py-0.5 text-[var(--accent-amber)]">
                       Cached
                     </span>
                   ) : null}
@@ -805,7 +805,7 @@ export function SpeechModal({
         </div>
 
         <footer className="flex items-center justify-between gap-3 border-t border-[var(--border-subtle)] bg-[var(--bg-panel)] px-5 py-3">
-          <div className="min-w-0 text-[10px] text-[var(--text-muted)]">
+          <div className="min-w-0 text-[11px] text-[var(--text-muted)]">
             {generating
               ? "Synthesizing speech and adding clip…"
               : cooldown > 0

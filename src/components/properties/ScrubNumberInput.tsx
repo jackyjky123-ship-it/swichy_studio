@@ -214,16 +214,16 @@ export function ScrubNumberInput({
   return (
     <div
       className={[
-        "flex min-w-0 items-center justify-between gap-2",
+        "flex min-w-0 items-center justify-between gap-1.5",
         className ?? "",
       ].join(" ")}
     >
       <label
         htmlFor={inputId}
         onPointerDown={handlePointerDown}
-        title={disabled ? label : "Drag to scrub"}
+        title={disabled ? label : `${label} — drag to scrub`}
         className={[
-          "flex min-w-0 select-none items-center gap-1 truncate text-[11px] font-medium",
+          "flex w-[68px] shrink-0 select-none items-center gap-1 text-xs font-medium",
           "text-[var(--text-secondary)]",
           disabled
             ? "cursor-not-allowed opacity-50"
@@ -231,7 +231,7 @@ export function ScrubNumberInput({
           scrubbing ? "text-[var(--accent-amber)]" : "",
         ].join(" ")}
       >
-        <span aria-hidden="true" className="text-[9px] leading-none opacity-60">
+        <span aria-hidden="true" className="text-[11px] leading-none opacity-60">
           ↔
         </span>
         <span className="truncate">{label}</span>
@@ -239,7 +239,7 @@ export function ScrubNumberInput({
 
       <div
         className={[
-          "flex w-[84px] shrink-0 items-center rounded-md border bg-[var(--bg-surface)]",
+          "flex min-w-[54px] max-w-[84px] flex-1 items-center rounded-[var(--radius-md)] border bg-[var(--bg-surface)]",
           "transition-colors duration-100",
           scrubbing
             ? "border-[var(--accent-amber)] ring-1 ring-[var(--accent-amber)]"
@@ -261,10 +261,10 @@ export function ScrubNumberInput({
           }}
           onBlur={handleBlur}
           onKeyDown={handleKeyDown}
-          className="w-full min-w-0 bg-transparent px-2 py-1 text-right font-mono text-[11px] tabular-nums text-[var(--text-primary)] outline-none disabled:cursor-not-allowed"
+          className="w-full min-w-0 bg-transparent px-1.5 py-1 text-right font-mono text-[11px] tabular-nums text-[var(--text-primary)] outline-none disabled:cursor-not-allowed"
         />
         {suffix ? (
-          <span className="pr-1.5 text-[9px] font-medium text-[var(--text-muted)]">
+          <span className="pr-1.5 font-mono text-[11px] font-medium text-[var(--text-muted)]">
             {suffix}
           </span>
         ) : null}

@@ -1199,7 +1199,7 @@ export function VideoStage({
     <div
       ref={containerRef}
       className={`relative flex min-h-0 flex-1 items-center justify-center overflow-auto p-3 ${className ?? ""}`}
-      style={{ backgroundColor: "var(--bg-canvas)" }}
+      style={{ backgroundColor: "var(--bg-sunken)" }}
       data-testid="video-stage"
     >
       <div
@@ -1302,7 +1302,7 @@ export function VideoStage({
               data-testid={`video-placeholder-${clip.id}`}
             >
               <span
-                className="rounded px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider"
+                className="rounded-[var(--radius-sm)] px-1.5 py-0.5 font-mono text-[11px]"
                 style={{
                   backgroundColor: "color-mix(in srgb, var(--bg-surface) 78%, transparent)",
                   color: trackColor,
@@ -1316,7 +1316,7 @@ export function VideoStage({
               >
                 {clip.name}
               </span>
-              <span className="text-[10px]" style={{ color: "var(--text-muted)" }}>
+              <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
                 {clip.sourcePath ? "Media unavailable" : "No media source"}
               </span>
             </div>
@@ -1374,7 +1374,7 @@ export function VideoStage({
 
         {/* Canvas diagnostics */}
         <div
-          className="pointer-events-none absolute left-2 top-2 flex flex-wrap items-center gap-1.5 rounded border px-2 py-1 font-mono text-[10px] tabular-nums"
+          className="pointer-events-none absolute left-2 top-2 flex flex-wrap items-center gap-1.5 rounded-[var(--radius-sm)] border px-2 py-1 font-mono text-[11px] tabular-nums"
           style={{
             backgroundColor: "color-mix(in srgb, var(--bg-panel) 82%, transparent)",
             borderColor: "var(--border-subtle)",

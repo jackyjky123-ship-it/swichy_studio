@@ -53,7 +53,7 @@ export function formatTimecode(timeSec: number, fps: number): string {
 }
 
 const iconButtonClass =
-  "inline-flex h-8 w-8 items-center justify-center rounded-md border transition-colors disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-sm)] border transition-colors disabled:cursor-not-allowed disabled:opacity-40";
 
 const iconButtonStyle = {
   backgroundColor: "var(--bg-surface)",
@@ -114,7 +114,7 @@ export function TransportBar({
 
   return (
     <div
-      className={`flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-3 py-2 ${className ?? ""}`}
+      className={`flex shrink-0 flex-nowrap items-center justify-between gap-2 overflow-hidden border-t px-3 py-1.5 ${className ?? ""}`}
       style={{
         backgroundColor: "var(--bg-panel)",
         borderColor: "var(--border-subtle)",
@@ -122,7 +122,7 @@ export function TransportBar({
       data-testid="transport-bar"
     >
       {/* Transport buttons */}
-      <div className="flex items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-1">
         <button
           type="button"
           className={iconButtonClass}
@@ -145,7 +145,7 @@ export function TransportBar({
         </button>
         <button
           type="button"
-          className="inline-flex h-8 w-9 items-center justify-center rounded-md border transition-colors"
+          className="inline-flex h-7 w-8 items-center justify-center rounded-[var(--radius-sm)] border transition-colors"
           style={{
             backgroundColor: "var(--accent-amber)",
             borderColor: "var(--accent-amber)",
@@ -195,31 +195,33 @@ export function TransportBar({
         </button>
       </div>
 
-      {/* Timecode */}
+      {/* Signature timecode readout */}
       <div
-        className="flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono text-xs tabular-nums"
+        className="flex shrink-0 items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 py-0.5 font-mono text-[15px] font-semibold leading-tight tabular-nums"
         style={{
-          backgroundColor: "var(--bg-canvas)",
+          backgroundColor: "var(--bg-sunken)",
           borderColor: "var(--border-subtle)",
-          color: "var(--text-primary)",
         }}
       >
-        <span data-testid="transport-current-time">
+        <span
+          data-testid="transport-current-time"
+          style={{ color: "var(--accent-amber)" }}
+        >
           {formatTimecode(currentTime, effectiveFps)}
         </span>
         <span style={{ color: "var(--text-muted)" }}>/</span>
         <span
           data-testid="transport-total-time"
-          style={{ color: "var(--text-secondary)" }}
+          style={{ color: "var(--text-muted)" }}
         >
           {formatTimecode(effectiveDuration, effectiveFps)}
         </span>
       </div>
 
       {/* Zoom + volume */}
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1.5">
         <div
-          className="flex items-center overflow-hidden rounded-md border"
+          className="flex items-center overflow-hidden rounded-[var(--radius-sm)] border"
           style={{ borderColor: "var(--border-subtle)" }}
           role="group"
           aria-label="Preview zoom"
@@ -232,11 +234,12 @@ export function TransportBar({
             ] as const
           ).map(([mode, label]) => {
             const active = activeZoom === mode;
+            const hideOnNarrow = mode !== "fit" ? "@max-2xl:hidden" : "";
             return (
               <button
                 key={mode}
                 type="button"
-                className="px-2 py-1 text-[10px] font-semibold uppercase tracking-wide transition-colors"
+                className={`px-2 py-1 text-[11px] font-semibold transition-colors ${hideOnNarrow}`}
                 style={{
                   backgroundColor: active
                     ? "var(--bg-elevated)"
@@ -284,11 +287,11 @@ export function TransportBar({
             onChange={(event) => setVolume(Number(event.target.value))}
             aria-label="Volume"
             title="Volume"
-            className="h-1 w-20 accent-amber-500"
+            className="h-1 w-16 accent-amber-500 @max-2xl:hidden"
             style={{ accentColor: "var(--accent-amber)" }}
           />
           <span
-            className="w-8 text-right font-mono text-[10px] tabular-nums"
+            className="w-8 text-right font-mono text-[11px] tabular-nums @max-2xl:hidden"
             style={{ color: "var(--text-secondary)" }}
           >
             {Math.round((muted ? 0 : volume) * 100)}%

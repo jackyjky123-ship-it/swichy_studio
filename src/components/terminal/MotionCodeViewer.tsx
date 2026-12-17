@@ -334,14 +334,14 @@ export function MotionCodeViewer({
             aria-hidden="true"
           />
           <span
-            className="text-[11px] font-semibold uppercase tracking-wider"
+            className="text-xs font-semibold"
             style={{ color: "var(--text-primary)" }}
           >
             Motion Code
           </span>
           <span
             data-testid="motion-files-summary"
-            className="rounded px-1.5 py-0.5 font-mono text-[10px]"
+            className="rounded-[var(--radius-sm)] px-1.5 py-0.5 font-mono text-[11px]"
             style={{
               backgroundColor: "var(--bg-surface)",
               color: "var(--text-secondary)",
@@ -354,7 +354,7 @@ export function MotionCodeViewer({
           {compileStatus ? (
             <span
               data-testid="motion-compile-status"
-              className="rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+              className="rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] font-semibold"
               style={{
                 color: compileOk
                   ? "var(--accent-success)"
@@ -390,10 +390,10 @@ export function MotionCodeViewer({
       {loadError ? (
         <div
           role="alert"
-          className="shrink-0 border-b px-2.5 py-1.5 text-[10px]"
+          className="shrink-0 border-b px-2.5 py-1.5 text-[11px]"
           style={{
             borderColor: "var(--border-subtle)",
-            backgroundColor: "var(--bg-canvas)",
+            backgroundColor: "var(--bg-sunken)",
             color: "var(--accent-danger)",
           }}
         >
@@ -411,7 +411,7 @@ export function MotionCodeViewer({
         >
           <label
             htmlFor="motion-file-select"
-            className="shrink-0 text-[10px] uppercase tracking-wider"
+            className="shrink-0 text-[11px] font-medium"
             style={{ color: "var(--text-muted)" }}
           >
             File
@@ -419,9 +419,9 @@ export function MotionCodeViewer({
           <select
             id="motion-file-select"
             aria-label="Motion file"
-            className="min-w-0 flex-1 truncate rounded border px-1.5 py-0.5 font-mono text-[10px] outline-none"
+            className="min-w-0 flex-1 truncate rounded-[var(--radius-sm)] border px-1.5 py-0.5 font-mono text-[11px] outline-none"
             style={{
-              backgroundColor: "var(--bg-canvas)",
+              backgroundColor: "var(--bg-sunken)",
               borderColor: "var(--border-subtle)",
               color: "var(--text-primary)",
             }}
@@ -436,7 +436,7 @@ export function MotionCodeViewer({
           </select>
           {isDirty ? (
             <span
-              className="shrink-0 rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider"
+              className="shrink-0 rounded-[var(--radius-sm)] px-1.5 py-0.5 text-[11px] font-semibold"
               style={{
                 color: "var(--accent-amber)",
                 backgroundColor: "var(--bg-canvas)",
@@ -452,11 +452,11 @@ export function MotionCodeViewer({
         <div
           data-testid="motion-compile-error"
           role="alert"
-          className="max-h-24 shrink-0 overflow-auto border-b px-2.5 py-1.5 font-mono text-[10px] leading-relaxed"
+          className="max-h-24 shrink-0 overflow-auto border-b px-2.5 py-1.5 font-mono text-[11px] leading-relaxed"
           style={{
             borderColor: "var(--border-subtle)",
             borderLeft: "2px solid var(--accent-danger)",
-            backgroundColor: "var(--bg-canvas)",
+            backgroundColor: "var(--bg-sunken)",
             color: "var(--accent-danger)",
             fontFamily: "var(--font-mono)",
           }}
@@ -475,9 +475,9 @@ export function MotionCodeViewer({
             autoCorrect="off"
             value={content}
             onChange={(event) => handleContentChange(event.target.value)}
-            className="h-full w-full flex-1 resize-none border-0 p-2.5 text-[11px] leading-5 outline-none"
+            className="h-full w-full flex-1 resize-none border-0 p-2.5 text-xs leading-5 outline-none"
             style={{
-              backgroundColor: "var(--bg-canvas)",
+              backgroundColor: "var(--bg-sunken)",
               color: "var(--text-primary)",
               fontFamily: "var(--font-mono)",
               tabSize: 2,
@@ -486,7 +486,7 @@ export function MotionCodeViewer({
         ) : (
           <div
             className="flex h-full w-full flex-col items-center justify-center gap-1.5 p-4 text-center"
-            style={{ backgroundColor: "var(--bg-canvas)" }}
+            style={{ backgroundColor: "var(--bg-sunken)" }}
           >
             <FileCode2
               className="h-5 w-5"
@@ -494,14 +494,14 @@ export function MotionCodeViewer({
               aria-hidden="true"
             />
             <span
-              className="text-[11px] font-medium"
+              className="text-xs font-medium"
               style={{ color: "var(--text-secondary)" }}
             >
               {loading ? "Loading motion files..." : "No motion modules yet"}
             </span>
             {!loading ? (
               <span
-                className="max-w-[15rem] text-[10px] leading-relaxed"
+                className="max-w-[15rem] text-[11px] leading-relaxed"
                 style={{ color: "var(--text-muted)" }}
               >
                 Motion modules written to motion/*.ts will appear here for live
@@ -519,7 +519,7 @@ export function MotionCodeViewer({
           backgroundColor: "var(--bg-surface)",
         }}
       >
-        <div className="flex min-w-0 items-center gap-2 text-[10px]">
+        <div className="flex min-w-0 items-center gap-2 text-[11px]">
           <span
             className="tabular-nums shrink-0"
             style={{ color: "var(--text-muted)" }}
@@ -557,7 +557,7 @@ export function MotionCodeViewer({
           onClick={() => void handleSave()}
           disabled={!selectedFile || !isDirty || saving}
           title="Write the module to disk and hot-reload the preview"
-          className="flex shrink-0 items-center gap-1 rounded border px-2 py-1 text-[10px] font-semibold transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
+          className="flex shrink-0 items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-1 text-[11px] font-semibold transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
           style={{
             backgroundColor: "var(--accent-amber)",
             borderColor: "var(--accent-amber)",
