@@ -824,7 +824,7 @@ export function SpeechModal({
               type="button"
               onClick={() => void handleGenerate()}
               disabled={generateDisabled}
-              className="flex items-center gap-1.5 rounded-lg bg-[var(--accent-amber)] px-3.5 py-1.5 text-xs font-semibold text-[#0B0D10] transition-colors hover:bg-[var(--accent-amber-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+              className="flex items-center gap-1.5 rounded-lg bg-[var(--accent-amber)] px-3.5 py-1.5 text-xs font-semibold text-[var(--bg-canvas)] transition-colors hover:bg-[var(--accent-amber-hover)] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {generating ? (
                 <Loader2 size={13} className="animate-spin" />
