@@ -142,6 +142,7 @@ impl NdjsonParser {
             .and_then(Value::as_str)
             .or_else(|| obj.get("event_type").and_then(Value::as_str))
             .or_else(|| obj.get("kind").and_then(Value::as_str))
+            .or_else(|| obj.get("event").and_then(Value::as_str))
             .unwrap_or("");
 
         // Wrapped transport events (e.g. Claude `stream_event`).
@@ -164,14 +165,32 @@ impl NdjsonParser {
             return self.error_event(Some(extract_error_text(obj)));
         }
         if top_type == "result" {
+            let nested_result = obj.get("result").and_then(Value::as_object);
+            let nested_status = nested_result
+                .and_then(|result| result.get("status"))
+                .and_then(Value::as_str);
+            let nested_is_error = nested_status.is_some_and(|status| {
+                matches!(
+                    status.to_ascii_lowercase().as_str(),
+                    "error" | "failed" | "failure"
+                )
+            });
             let is_error = obj.get("is_error").and_then(Value::as_bool) == Some(true)
-                || obj.get("status").and_then(Value::as_str) == Some("error");
+                || obj
+                    .get("status")
+                    .and_then(Value::as_str)
+                    .is_some_and(|status| status.eq_ignore_ascii_case("error"))
+                || nested_is_error;
             let subtype_has_error = obj
                 .get("subtype")
                 .and_then(Value::as_str)
                 .is_some_and(|subtype| subtype.contains("error"));
             if is_error || subtype_has_error {
-                return self.error_event(Some(extract_error_text(obj)));
+                let text = nested_result
+                    .filter(|_| nested_is_error)
+                    .map(extract_error_text)
+                    .unwrap_or_else(|| extract_error_text(obj));
+                return self.error_event(Some(text));
             }
         }
 
@@ -267,6 +286,7 @@ impl NdjsonParser {
             "item.started" | "item.updated" | "item.completed" => {
                 self.handle_codex_item(value, top_type)
             }
+            "step_update" => self.handle_agy_step_update(obj),
             "reasoning" | "thinking" | "tool_result" | "content_block_stop" => Vec::new(),
             _ => {
                 if let Some(delta) = obj.get("delta").and_then(value_to_message) {
@@ -280,6 +300,103 @@ impl NdjsonParser {
                 Vec::new()
             }
         }
+    }
+
+    fn handle_agy_step_update(&mut self, obj: &Map<String, Value>) -> Vec<AgentChatEvent> {
+        let update = obj
+            .get("step_update")
+            .and_then(Value::as_object)
+            .unwrap_or(obj);
+        let state = update
+            .get("state")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let step_type = update
+            .get("step_type")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_ascii_lowercase();
+
+        if step_type.contains("tool") {
+            let tool_name = first_string_in(update, &["tool_name", "tool_name", "tool"])
+                .unwrap_or_else(|| "tool".to_string());
+            let conversation = update
+                .get("conversation_id")
+                .or_else(|| obj.get("conversation_id"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            let step_index = update
+                .get("step_index")
+                .and_then(Value::as_u64)
+                .unwrap_or(0);
+            let base_key = format!("agy:{conversation}:{step_index}:{tool_name}");
+            let tool_info = update.get("tool_info").cloned().unwrap_or(Value::Null);
+            let params = tool_info
+                .get("parameters")
+                .or_else(|| tool_info.get("arguments"))
+                .or_else(|| update.get("parameters"))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let file_path = find_file_path(&params)
+                .or_else(|| find_file_path(&tool_info))
+                .or_else(|| find_file_path(&Value::Object(update.clone())));
+
+            let mut events = Vec::new();
+            if self.seen_tool_items.insert(format!("{base_key}:use")) {
+                let summary = tool_summary(
+                    &params,
+                    &tool_info,
+                    &Value::Object(update.clone()),
+                );
+                events.push(self.event(
+                    AgentChatEventKind::ToolUse,
+                    summary,
+                    Some(tool_name.clone()),
+                    file_path.clone(),
+                ));
+            }
+            if state == "done" && is_modifying_tool(&tool_name) {
+                if let Some(path) = file_path {
+                    if self.seen_tool_items.insert(format!("{base_key}:file")) {
+                        events.push(self.event(
+                            AgentChatEventKind::FileChanged,
+                            Some(format!("Updated {path}")),
+                            Some(tool_name),
+                            Some(path),
+                        ));
+                    }
+                }
+            }
+            return events;
+        }
+
+        if state == "error" {
+            let source = update
+                .get("error")
+                .and_then(Value::as_object)
+                .unwrap_or(update);
+            return self.error_event(Some(extract_error_text(source)));
+        }
+
+        if step_type.contains("agent_response")
+            || step_type.contains("assistant")
+            || step_type.contains("response")
+        {
+            if let Some(delta) = update.get("text_delta").and_then(Value::as_str) {
+                if !delta.is_empty() {
+                    return vec![self.event(
+                        AgentChatEventKind::Delta,
+                        Some(delta.to_string()),
+                        None,
+                        None,
+                    )];
+                }
+            }
+            return self.delta_from(&Value::Object(update.clone()));
+        }
+
+        Vec::new()
     }
 
     fn delta_from(&self, value: &Value) -> Vec<AgentChatEvent> {
@@ -600,7 +717,9 @@ fn value_to_message(value: &Value) -> Option<String> {
         Value::Number(number) => Some(number.to_string()),
         Value::Bool(boolean) => Some(boolean.to_string()),
         Value::Object(map) => {
-            for key in ["message", "detail", "text", "reason", "result", "content"] {
+            for key in [
+                "message", "detail", "text", "reason", "result", "content", "response",
+            ] {
                 if let Some(found) = map.get(key).and_then(value_to_message) {
                     return Some(found);
                 }
@@ -648,7 +767,7 @@ fn extract_error_text(obj: &Map<String, Value>) -> String {
             return text;
         }
     }
-    for key in ["message", "result", "text", "detail", "reason"] {
+    for key in ["message", "result", "text", "detail", "reason", "response"] {
         if let Some(text) = obj.get(key).and_then(value_to_message) {
             if !text.is_empty() {
                 return text;
@@ -683,22 +802,21 @@ fn find_file_path(value: &Value) -> Option<String> {
         }
         Value::Array(items) => items.iter().find_map(find_file_path),
         Value::Object(map) => {
-            const PATH_KEYS: [&str; 10] = [
-                "file_path",
-                "filePath",
-                "filepath",
-                "path",
-                "target_file",
-                "targetFile",
-                "filename",
-                "file",
-                "notebook_path",
-                "notebookPath",
-            ];
-            for key in PATH_KEYS {
-                if let Some(path) = map.get(key).and_then(Value::as_str) {
-                    if !path.trim().is_empty() {
-                        return Some(path.trim().to_string());
+            for (key, value) in map {
+                let normalized = key.to_ascii_lowercase().replace(['_', '-'], "");
+                let normalized = normalized.as_str();
+                let is_path_key = normalized == "filepath"
+                    || normalized == "path"
+                    || normalized == "targetfile"
+                    || normalized == "filename"
+                    || normalized == "file"
+                    || normalized == "notebookpath"
+                    || normalized == "absolutepath";
+                if is_path_key {
+                    if let Some(path) = value.as_str() {
+                        if !path.trim().is_empty() {
+                            return Some(path.trim().to_string());
+                        }
                     }
                 }
             }
@@ -757,7 +875,18 @@ fn path_was_written(item: &Map<String, Value>) -> bool {
 
 fn tool_summary(input: &Value, part: &Value, value: &Value) -> Option<String> {
     if let Some(obj) = input.as_object() {
-        for key in ["command", "cmd", "query", "title", "description", "file_path", "filePath", "path"] {
+        for key in [
+            "command",
+            "cmd",
+            "CommandLine",
+            "query",
+            "title",
+            "description",
+            "file_path",
+            "filePath",
+            "path",
+            "Path",
+        ] {
             if let Some(text) = obj.get(key).and_then(value_to_message) {
                 return Some(truncate(text, 240));
             }
@@ -1248,6 +1377,37 @@ mod tests {
         assert_eq!(events[1].text.as_deref(), Some("Hello from Antigravity"));
         assert_eq!(events[2].tool_name.as_deref(), Some("write_file"));
         assert_eq!(events[3].file_path.as_deref(), Some("motion/intro.ts"));
+    }
+
+    #[test]
+    fn agy_cli_stream_parser_handles_event_and_step_update_format() {
+        let mut parser = NdjsonParser::new("run-agy-cli", AiProviderId::Agy);
+        let stream = concat!(
+            "{\"event\":\"init\",\"conversation_id\":\"c1\",\"init\":{\"cwd\":\"/tmp\"}}\n",
+            "{\"event\":\"step_update\",\"step_update\":{\"conversation_id\":\"c1\",\"step_index\":0,\"state\":\"DONE\",\"step_type\":\"user_input\"}}\n",
+            "{\"event\":\"step_update\",\"step_update\":{\"conversation_id\":\"c1\",\"step_index\":1,\"state\":\"ACTIVE\",\"step_type\":\"agent_response\",\"text_delta\":\"Hi \"}}\n",
+            "{\"event\":\"step_update\",\"step_update\":{\"conversation_id\":\"c1\",\"step_index\":1,\"state\":\"DONE\",\"step_type\":\"agent_response\",\"text_delta\":\"there\"}}\n",
+            "{\"event\":\"step_update\",\"step_update\":{\"conversation_id\":\"c1\",\"step_index\":2,\"state\":\"ACTIVE\",\"step_type\":\"tool\",\"tool_name\":\"write_file\",\"tool_info\":{\"name\":\"write_file\",\"parameters\":{\"Path\":\"motion/intro.ts\"}}}}\n",
+            "{\"event\":\"step_update\",\"step_update\":{\"conversation_id\":\"c1\",\"step_index\":2,\"state\":\"DONE\",\"step_type\":\"tool\",\"tool_name\":\"write_file\",\"tool_info\":{\"name\":\"write_file\",\"parameters\":{\"Path\":\"motion/intro.ts\"}}}}\n",
+            "{\"event\":\"result\",\"result\":{\"conversation_id\":\"c1\",\"status\":\"SUCCESS\",\"response\":\"Hi there\"}}\n",
+        );
+        let events = parser.push_chunk(stream);
+        assert_eq!(
+            kinds(&events),
+            vec![
+                AgentChatEventKind::Started,
+                AgentChatEventKind::Delta,
+                AgentChatEventKind::Delta,
+                AgentChatEventKind::ToolUse,
+                AgentChatEventKind::FileChanged,
+                AgentChatEventKind::Completed,
+            ]
+        );
+        assert_eq!(events[1].text.as_deref(), Some("Hi "));
+        assert_eq!(events[2].text.as_deref(), Some("there"));
+        assert_eq!(events[3].tool_name.as_deref(), Some("write_file"));
+        assert_eq!(events[4].file_path.as_deref(), Some("motion/intro.ts"));
+        assert_eq!(events[5].text.as_deref(), Some("Hi there"));
     }
 
     #[test]

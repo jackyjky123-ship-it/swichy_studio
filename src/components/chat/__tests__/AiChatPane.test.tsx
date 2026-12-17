@@ -215,6 +215,51 @@ describe("AiChatPane", () => {
     expect(request.runId).toBeTruthy();
   });
 
+  it("prefers authenticated providers by default and surfaces login-required hints", async () => {
+    const user = userEvent.setup();
+    const providers = createProviders();
+    providers[0] = {
+      ...providers[0],
+      authenticated: false,
+      authHint:
+        "Claude Code is installed but not logged in. Run `claude` and complete `/login`.",
+    };
+    providers[1] = {
+      ...providers[1],
+      available: false,
+      resolvedPath: undefined,
+      installHint: "Install OpenAI Codex CLI (`npm i -g @openai/codex`).",
+    };
+    providers[2] = {
+      id: "agy",
+      displayName: "Antigravity",
+      binaryName: "agy",
+      available: true,
+      authenticated: true,
+      resolvedPath: "/usr/bin/agy",
+    };
+    mockedDetectAiProviders.mockResolvedValue(providers);
+
+    render(<AiChatPane />);
+
+    const antigravityTab = await screen.findByRole("tab", {
+      name: /Antigravity \(available\)/i,
+    });
+    const claudeTab = screen.getByRole("tab", {
+      name: /Claude Code \(login required\)/i,
+    });
+    expect(antigravityTab).toHaveAttribute("aria-selected", "true");
+    expect(claudeTab).toHaveAttribute(
+      "title",
+      expect.stringContaining("not logged in")
+    );
+
+    await user.click(claudeTab);
+    expect(screen.getByRole("note")).toHaveTextContent(
+      "Claude Code is installed but not logged in"
+    );
+  });
+
   it("attaches a reference video, renders 8 storyboard thumbnails, and removes it", async () => {
     const user = userEvent.setup();
     const reference = createReferenceVideo(8);

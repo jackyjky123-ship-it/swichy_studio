@@ -17,6 +17,8 @@ export interface AiProviderInfo {
   available: boolean;
   version?: string;
   installHint?: string;
+  authenticated?: boolean;
+  authHint?: string;
 }
 
 export interface AgentPromptRequest {

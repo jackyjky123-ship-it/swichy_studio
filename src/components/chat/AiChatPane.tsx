@@ -444,8 +444,13 @@ export function AiChatPane({
         setProviders(list);
         setProviderError(null);
         if (!providerTouchedRef.current) {
-          const firstAvailable = list.find((provider) => provider.available);
-          if (firstAvailable) setSelectedProviderId(firstAvailable.id);
+          const firstReady = list.find(
+            (provider) =>
+              provider.available && provider.authenticated !== false
+          );
+          const fallback = list.find((provider) => provider.available);
+          const preferred = firstReady ?? fallback;
+          if (preferred) setSelectedProviderId(preferred.id);
         }
       } catch (error) {
         if (!mountedRef.current) return;
@@ -884,7 +889,10 @@ export function AiChatPane({
   };
 
   const selectedInstallHint = selectedProvider?.available
-    ? null
+    ? selectedProvider.authenticated === false
+      ? selectedProvider.authHint ??
+        `${selectedProvider.displayName} is installed but not logged in.`
+      : null
     : selectedProvider?.installHint ??
       `Install ${selectedProvider?.binaryName ?? "the CLI"} and ensure it is on PATH.`;
 
@@ -927,24 +935,30 @@ export function AiChatPane({
             {providerItems.map((provider) => {
               const selected = provider.id === selectedProviderId;
               const tooltip = provider.available
-                ? `Detected${
-                    provider.resolvedPath
-                      ? `: ${provider.resolvedPath}`
-                      : provider.version
-                        ? ` (v${provider.version})`
-                        : ""
-                  }`
+                ? provider.authenticated === false
+                  ? provider.authHint ??
+                    `${provider.displayName} is installed but not logged in.`
+                  : `Detected${
+                      provider.resolvedPath
+                        ? `: ${provider.resolvedPath}`
+                        : provider.version
+                          ? ` (v${provider.version})`
+                          : ""
+                    }`
                 : provider.installHint ??
                   `Install ${provider.binaryName} and ensure it is on PATH.`;
+              const availabilityLabel = provider.available
+                ? provider.authenticated === false
+                  ? "login required"
+                  : "available"
+                : "unavailable";
               return (
                 <button
                   key={provider.id}
                   type="button"
                   role="tab"
                   aria-selected={selected}
-                  aria-label={`${provider.displayName} (${
-                    provider.available ? "available" : "unavailable"
-                  })`}
+                  aria-label={`${provider.displayName} (${availabilityLabel})`}
                   title={tooltip}
                   onClick={() => {
                     providerTouchedRef.current = true;

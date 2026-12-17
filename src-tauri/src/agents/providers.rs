@@ -17,6 +17,7 @@ pub const PROVIDER_ORDER: [AiProviderId; 4] = [
 ];
 
 const VERSION_PROBE_TIMEOUT: Duration = Duration::from_millis(600);
+const AUTH_PROBE_TIMEOUT: Duration = Duration::from_millis(1200);
 
 pub fn provider_ids() -> [AiProviderId; 4] {
     PROVIDER_ORDER
@@ -71,12 +72,11 @@ pub fn build_prompt_args(id: AiProviderId, prompt: &str) -> Vec<String> {
             "acceptEdits".to_string(),
         ],
         AiProviderId::Agy => vec![
-            "--print".to_string(),
             "--output-format".to_string(),
             "stream-json".to_string(),
             "--mode".to_string(),
             "accept-edits".to_string(),
-            prompt.to_string(),
+            format!("--print={prompt}"),
         ],
         AiProviderId::OpenCode => vec![
             "run".to_string(),
@@ -186,6 +186,10 @@ fn detect_provider(
 
     let version = resolved.as_deref().and_then(probe_version);
     let available = resolved.is_some();
+    let (authenticated, auth_hint) = match resolved.as_deref() {
+        Some(path) => probe_authentication(id, path),
+        None => (None, None),
+    };
 
     AiProviderInfo {
         id,
@@ -202,12 +206,20 @@ fn detect_provider(
                     .unwrap_or_else(|| install_hint(id).to_string()),
             )
         },
+        authenticated,
+        auth_hint,
     }
 }
 
-fn probe_version(path: &Path) -> Option<String> {
+struct ProbeOutput {
+    success: bool,
+    stdout: String,
+    stderr: String,
+}
+
+fn run_probe(path: &Path, args: &[&str], timeout: Duration) -> Option<ProbeOutput> {
     let mut child = Command::new(path)
-        .arg("--version")
+        .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -219,12 +231,12 @@ fn probe_version(path: &Path) -> Option<String> {
     let stdout_thread = std::thread::spawn(move || read_pipe(stdout_pipe));
     let stderr_thread = std::thread::spawn(move || read_pipe(stderr_pipe));
 
-    let deadline = Instant::now() + VERSION_PROBE_TIMEOUT;
-    let mut completed = false;
+    let deadline = Instant::now() + timeout;
+    let mut status = None;
     loop {
         match child.try_wait() {
-            Ok(Some(_)) => {
-                completed = true;
+            Ok(Some(exit_status)) => {
+                status = Some(exit_status);
                 break;
             }
             Ok(None) => {
@@ -241,14 +253,19 @@ fn probe_version(path: &Path) -> Option<String> {
 
     let stdout = stdout_thread.join().unwrap_or_default();
     let stderr = stderr_thread.join().unwrap_or_default();
-    if !completed {
-        return None;
-    }
+    status.map(|exit_status| ProbeOutput {
+        success: exit_status.success(),
+        stdout,
+        stderr,
+    })
+}
 
-    let candidate = if stdout.trim().is_empty() {
-        stderr
+fn probe_version(path: &Path) -> Option<String> {
+    let output = run_probe(path, &["--version"], VERSION_PROBE_TIMEOUT)?;
+    let candidate = if output.stdout.trim().is_empty() {
+        output.stderr
     } else {
-        stdout
+        output.stdout
     };
     let line = candidate
         .lines()
@@ -284,6 +301,60 @@ fn read_pipe(pipe: Option<impl Read>) -> String {
     String::from_utf8_lossy(&buf).into_owned()
 }
 
+fn probe_authentication(id: AiProviderId, path: &Path) -> (Option<bool>, Option<String>) {
+    match id {
+        AiProviderId::Claude => {
+            let Some(output) = run_probe(path, &["auth", "status"], AUTH_PROBE_TIMEOUT) else {
+                return (None, None);
+            };
+            let parsed = serde_json::from_str::<serde_json::Value>(output.stdout.trim()).ok();
+            let logged_in = parsed
+                .as_ref()
+                .and_then(|value| value.get("loggedIn"))
+                .and_then(serde_json::Value::as_bool);
+            match logged_in {
+                Some(true) => (Some(true), None),
+                Some(false) => (
+                    Some(false),
+                    Some(
+                        "Claude Code is installed but not logged in. Run `claude` and complete `/login`."
+                            .to_string(),
+                    ),
+                ),
+                None if output.stdout.contains("Not logged in")
+                    || output.stderr.contains("Not logged in") =>
+                {
+                    (
+                        Some(false),
+                        Some(
+                            "Claude Code is installed but not logged in. Run `claude` and complete `/login`."
+                                .to_string(),
+                        ),
+                    )
+                }
+                None => (None, None),
+            }
+        }
+        AiProviderId::Agy => {
+            let Some(output) = run_probe(path, &["login", "--status"], AUTH_PROBE_TIMEOUT) else {
+                return (None, None);
+            };
+            if output.success {
+                (Some(true), None)
+            } else {
+                (
+                    Some(false),
+                    Some(
+                        "Antigravity is installed but not signed in. Run `agy login`."
+                            .to_string(),
+                    ),
+                )
+            }
+        }
+        _ => (None, None),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -309,12 +380,11 @@ mod tests {
         assert_eq!(
             build_prompt_args(AiProviderId::Agy, "add lower third"),
             vec![
-                "--print",
                 "--output-format",
                 "stream-json",
                 "--mode",
                 "accept-edits",
-                "add lower third",
+                "--print=add lower third",
             ]
         );
     }
@@ -399,6 +469,61 @@ mod tests {
         );
         assert_eq!(claude.version.as_deref(), Some("claude 9.9.9-test"));
         assert!(claude.install_hint.is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn authentication_probes_report_login_state() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempfile::tempdir().unwrap();
+        let claude_script = temp.path().join("fake-claude");
+        std::fs::write(
+            &claude_script,
+            "#!/bin/sh\nif [ \"$1\" = \"auth\" ] && [ \"$2\" = \"status\" ]; then echo '{\"loggedIn\":false}'; exit 1; fi\necho 'claude 9.9.9-test'\n",
+        )
+        .unwrap();
+        let agy_script = temp.path().join("fake-agy");
+        std::fs::write(
+            &agy_script,
+            "#!/bin/sh\nif [ \"$1\" = \"login\" ] && [ \"$2\" = \"--status\" ]; then echo 'Signed in'; exit 0; fi\necho 'agy 1.5.30'\n",
+        )
+        .unwrap();
+        for script in [&claude_script, &agy_script] {
+            let mut perms = std::fs::metadata(script).unwrap().permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(script, perms).unwrap();
+        }
+
+        let mut custom = HashMap::new();
+        custom.insert(
+            "claude".to_string(),
+            claude_script.to_string_lossy().into_owned(),
+        );
+        custom.insert(
+            "agy".to_string(),
+            agy_script.to_string_lossy().into_owned(),
+        );
+        let providers = detect_providers(Some(&custom));
+        let claude = providers
+            .iter()
+            .find(|p| p.id == AiProviderId::Claude)
+            .unwrap();
+        assert!(claude.available);
+        assert_eq!(claude.authenticated, Some(false));
+        assert!(claude
+            .auth_hint
+            .as_deref()
+            .unwrap_or_default()
+            .contains("not logged in"));
+
+        let agy = providers
+            .iter()
+            .find(|p| p.id == AiProviderId::Agy)
+            .unwrap();
+        assert!(agy.available);
+        assert_eq!(agy.authenticated, Some(true));
+        assert!(agy.auth_hint.is_none());
     }
 
     #[test]
