@@ -1,6 +1,11 @@
-import { useEffect } from "react";
-import type { ChangeEvent, ReactNode } from "react";
-import { ChevronLeft, ChevronRight, SlidersHorizontal } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { ChangeEvent, ReactNode, Ref } from "react";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  SlidersHorizontal,
+} from "lucide-react";
 import {
   EASING_TYPES,
   type Clip,
@@ -17,13 +22,37 @@ import { BUILTIN_TEMPLATES } from "../../templates/builtinTemplates";
 import { useEditorStore } from "../../store/useEditorStore";
 import { ScrubNumberInput } from "./ScrubNumberInput";
 
+export type PropertiesCategory = "transform" | "timing" | "template" | "audio";
+
+export type PropertiesSectionId =
+  | "transform"
+  | "timing"
+  | "audio"
+  | "template";
+
+export interface TransformFocusRequest {
+  field: "x" | "rotation" | "scale";
+  nonce: number;
+}
+
 export interface PropertiesInspectorProps {
   /** Override the selected clip (useful for tests and external control). */
   clipId?: string;
-  /** Hide the top "Inspector" title bar when hosted inside a titled panel. */
+  /** Hide the top "Properties" title bar when hosted inside a titled panel. */
   hidePanelTitle?: boolean;
+  /** Category selected from the right-hand icon rail; scrolls to that section. */
+  activeCategory?: PropertiesCategory;
+  /** Requests expanding Transform and focusing the matching field. */
+  focusRequest?: TransformFocusRequest | null;
   className?: string;
 }
+
+const CATEGORY_SECTION: Record<PropertiesCategory, PropertiesSectionId> = {
+  transform: "transform",
+  timing: "timing",
+  template: "template",
+  audio: "audio",
+};
 
 const EASING_LABELS: Record<EasingType, string> = {
   linear: "Linear",
@@ -113,25 +142,53 @@ function normalizeHexColor(value: string): string {
 function Section({
   title,
   hint,
+  open,
+  onToggle,
+  sectionRef,
   children,
 }: {
   title: string;
   hint?: string;
+  open: boolean;
+  onToggle: () => void;
+  sectionRef?: Ref<HTMLElement>;
   children: ReactNode;
 }) {
   return (
-    <section className="space-y-2">
-      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-1.5">
-        <h3 className="text-xs font-semibold text-[var(--text-secondary)]">
-          {title}
-        </h3>
+    <section
+      ref={sectionRef}
+      className="rounded-[5px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+      data-section={title}
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        className="flex w-full items-center justify-between gap-2 rounded-[5px] px-2.5 py-2 text-left transition-colors hover:bg-[var(--bg-elevated)] focus:outline-none"
+      >
+        <span className="flex min-w-0 items-center gap-1.5">
+          <ChevronDown
+            className={`h-3 w-3 shrink-0 transition-transform ${
+              open ? "" : "-rotate-90"
+            }`}
+            aria-hidden="true"
+            style={{ color: "var(--text-muted)" }}
+          />
+          <span className="truncate text-xs font-semibold text-[var(--text-primary)]">
+            {title}
+          </span>
+        </span>
         {hint ? (
-          <span className="truncate text-[11px] text-[var(--text-muted)]">
+          <span className="truncate text-[10px] text-[var(--text-muted)]">
             {hint}
           </span>
         ) : null}
-      </div>
-      <div className="space-y-2">{children}</div>
+      </button>
+      {open ? (
+        <div className="space-y-2 border-t border-[var(--border-subtle)] px-2.5 py-2.5">
+          {children}
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -139,6 +196,8 @@ function Section({
 export function PropertiesInspector({
   clipId,
   hidePanelTitle = false,
+  activeCategory,
+  focusRequest,
   className,
 }: PropertiesInspectorProps) {
   const manifest = useEditorStore((state) => state.manifest);
@@ -159,6 +218,26 @@ export function PropertiesInspector({
   const setCurrentTime = useEditorStore((state) => state.setCurrentTime);
   const selectKeyframe = useEditorStore((state) => state.selectKeyframe);
 
+  const [openSections, setOpenSections] = useState<
+    Record<PropertiesSectionId, boolean>
+  >({
+    transform: true,
+    timing: true,
+    audio: true,
+    template: true,
+  });
+  const [pendingFocus, setPendingFocus] = useState<
+    TransformFocusRequest["field"] | null
+  >(null);
+  const sectionRefs = useRef<
+    Record<PropertiesSectionId, HTMLElement | null>
+  >({
+    transform: null,
+    timing: null,
+    audio: null,
+    template: null,
+  });
+
   const targetId =
     clipId ??
     (selectedClipIds.length === 1 ? selectedClipIds[0] : null);
@@ -173,6 +252,46 @@ export function PropertiesInspector({
       selectKeyframe(null);
     }
   }, [activeClipId, selectedKeyframe, selectKeyframe]);
+
+  const focusNonce = focusRequest?.nonce ?? null;
+  const focusField = focusRequest?.field ?? null;
+  useEffect(() => {
+    if (focusNonce === null || !focusField) return;
+    setOpenSections((prev) =>
+      prev.transform ? prev : { ...prev, transform: true }
+    );
+    setPendingFocus(focusField);
+  }, [focusNonce, focusField]);
+
+  useEffect(() => {
+    if (!pendingFocus || !openSections.transform || !clip) return;
+    const input = document.getElementById(
+      `property-field-${pendingFocus}`
+    ) as HTMLInputElement | null;
+    if (input) {
+      input.focus();
+      setPendingFocus(null);
+    }
+  }, [pendingFocus, openSections.transform, clip]);
+
+  useEffect(() => {
+    if (!activeCategory) return;
+    const sectionId = CATEGORY_SECTION[activeCategory];
+    setOpenSections((prev) =>
+      prev[sectionId] ? prev : { ...prev, [sectionId]: true }
+    );
+    const node = sectionRefs.current[sectionId];
+    if (node && typeof node.scrollIntoView === "function") {
+      node.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }, [activeCategory]);
+
+  const toggleSection = (sectionId: PropertiesSectionId) => {
+    setOpenSections((prev) => ({
+      ...prev,
+      [sectionId]: !prev[sectionId],
+    }));
+  };
 
   if (!clip) {
     let emptyMessage: string;
@@ -307,77 +426,82 @@ export function PropertiesInspector({
       selectKeyframe(clip.id, property, easingTarget.id);
     };
 
+    const hasFrames = sortedFrames.length > 0;
     const inline = (
-      <div className="flex shrink-0 items-center gap-0.5">
-        <button
-          type="button"
-          aria-label={`${label} keyframe`}
-          aria-pressed={Boolean(atTime)}
-          data-testid={`keyframe-toggle-${property}`}
-          title={
-            atTime
-              ? "Remove keyframe at playhead"
+      <button
+        type="button"
+        aria-label={`${label} keyframe`}
+        aria-pressed={Boolean(atTime)}
+        data-testid={`keyframe-toggle-${property}`}
+        title={
+          atTime
+            ? "Remove keyframe at playhead"
+            : hasFrames
+              ? "Add keyframe at playhead (property is keyed)"
               : "Add keyframe at playhead"
-          }
-          onClick={handleToggle}
-          className={[
-            "flex h-6 w-5 items-center justify-center rounded-[var(--radius-sm)] text-[11px] leading-none transition-colors",
-            "focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-amber)]",
-            atTime
-              ? "bg-[var(--accent-amber)]/15 text-[var(--accent-amber)]"
+        }
+        onClick={handleToggle}
+        className={[
+          "flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-[12px] leading-none transition-colors",
+          "focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-amber)]",
+          atTime
+            ? "bg-[var(--accent-amber)]/15 text-[var(--accent-amber)]"
+            : hasFrames
+              ? "text-[var(--accent-amber)] hover:bg-[var(--bg-elevated)]"
               : "text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--accent-amber)]",
-          ].join(" ")}
-        >
-          ◆
-        </button>
-        <button
-          type="button"
-          aria-label={`Previous ${label} keyframe`}
-          title="Previous keyframe"
-          disabled={!previous}
-          onClick={() => previous && jumpTo(previous)}
-          className="flex h-6 w-4 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-30"
-        >
-          <ChevronLeft size={12} />
-        </button>
-        <button
-          type="button"
-          aria-label={`Next ${label} keyframe`}
-          title="Next keyframe"
-          disabled={!next}
-          onClick={() => next && jumpTo(next)}
-          className="flex h-6 w-4 items-center justify-center rounded-[var(--radius-sm)] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-30"
-        >
-          <ChevronRight size={12} />
-        </button>
-        <span
-          data-testid={`keyframe-count-${property}`}
-          aria-label={`${frames.length} keyframes`}
-          title={`${frames.length} keyframe${frames.length === 1 ? "" : "s"}`}
-          className="w-3.5 text-center font-mono text-[11px] tabular-nums text-[var(--text-muted)]"
-        >
-          {frames.length}
-        </span>
-        <select
-          aria-label={`${label} easing`}
-          title="Keyframe easing"
-          value={easingTarget?.easing ?? "linear"}
-          disabled={!easingTarget}
-          onChange={handleEasingChange}
-          className="h-6 w-[68px] whitespace-nowrap rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 text-[11px] text-[var(--text-secondary)] outline-none focus:border-[var(--accent-amber)] disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {EASING_TYPES.map((easing) => (
-            <option key={easing} value={easing}>
-              {EASING_LABELS[easing]}
-            </option>
-          ))}
-        </select>
-      </div>
+        ].join(" ")}
+      >
+        <span aria-hidden="true">{atTime ? "◆" : "◇"}</span>
+      </button>
     );
 
-    const detail =
-      sortedFrames.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1 pl-0.5">
+    const detail = hasFrames ? (
+      <div className="space-y-1 rounded-[4px] border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-1.5 py-1">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-label={`Previous ${label} keyframe`}
+            title="Previous keyframe"
+            disabled={!previous}
+            onClick={() => previous && jumpTo(previous)}
+            className="flex h-5 w-4 shrink-0 items-center justify-center rounded-[3px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-30"
+          >
+            <ChevronLeft size={11} />
+          </button>
+          <button
+            type="button"
+            aria-label={`Next ${label} keyframe`}
+            title="Next keyframe"
+            disabled={!next}
+            onClick={() => next && jumpTo(next)}
+            className="flex h-5 w-4 shrink-0 items-center justify-center rounded-[3px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-30"
+          >
+            <ChevronRight size={11} />
+          </button>
+          <span
+            data-testid={`keyframe-count-${property}`}
+            aria-label={`${frames.length} keyframes`}
+            title={`${frames.length} keyframe${frames.length === 1 ? "" : "s"}`}
+            className="w-4 shrink-0 text-center font-mono text-[10px] tabular-nums text-[var(--text-muted)]"
+          >
+            {frames.length}
+          </span>
+          <select
+            aria-label={`${label} easing`}
+            title="Keyframe easing"
+            value={easingTarget?.easing ?? "linear"}
+            disabled={!easingTarget}
+            onChange={handleEasingChange}
+            className="h-5 min-w-0 flex-1 rounded-[3px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 text-[10px] text-[var(--text-secondary)] outline-none focus:border-[var(--accent-blue)] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {EASING_TYPES.map((easing) => (
+              <option key={easing} value={easing}>
+                {EASING_LABELS[easing]}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
           {sortedFrames.map((kf) => {
             const isSelected =
               selectedKeyframe?.clipId === clip.id &&
@@ -392,13 +516,13 @@ export function PropertiesInspector({
                 title={`${kf.value} @ ${kf.time.toFixed(2)}s — ${EASING_LABELS[kf.easing]}`}
                 onClick={() => selectKeyframe(clip.id, property, kf.id)}
                 className={[
-                  "flex items-center gap-1 rounded-[var(--radius-sm)] border px-1.5 py-0.5 font-mono text-[11px] tabular-nums transition-colors",
+                  "flex items-center gap-1 rounded-[3px] border px-1 py-0.5 font-mono text-[10px] tabular-nums transition-colors",
                   isSelected
                     ? "border-[var(--accent-amber)] bg-[var(--accent-amber)]/15 text-[var(--accent-amber)]"
                     : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]",
                 ].join(" ")}
               >
-                <span aria-hidden="true" className="text-[11px] leading-none">
+                <span aria-hidden="true" className="text-[10px] leading-none">
                   ◆
                 </span>
                 {kf.time.toFixed(2)}s
@@ -406,7 +530,8 @@ export function PropertiesInspector({
             );
           })}
         </div>
-      ) : null;
+      </div>
+    ) : null;
 
     return { inline, detail };
   };
@@ -422,6 +547,7 @@ export function PropertiesInspector({
       step?: number;
       precision?: number;
       suffix?: string;
+      id?: string;
     } = {}
   ): ReactNode => {
     const controls = keyframeControls(property, label, value);
@@ -430,6 +556,7 @@ export function PropertiesInspector({
         <div className="flex items-center gap-1.5">
           <div className="min-w-0 flex-1">
             <ScrubNumberInput
+              id={options.id}
               label={label}
               value={value}
               onChange={onChange}
@@ -634,7 +761,14 @@ export function PropertiesInspector({
     a_cut: "A-Cut",
     voice: "Voice",
   };
+  const KIND_COLORS: Record<string, string> = {
+    motion_gfx: "var(--accent-blue)",
+    b_cut: "var(--track-bcut-fill)",
+    a_cut: "var(--track-acut-fill)",
+    voice: "var(--track-voice-fill)",
+  };
   const kindLabel = KIND_LABELS[clip.kind] ?? clip.kind.replace(/_/g, " ");
+  const kindColor = KIND_COLORS[clip.kind] ?? "var(--bg-elevated)";
 
   return (
     <aside
@@ -644,41 +778,51 @@ export function PropertiesInspector({
         className ?? "",
       ].join(" ")}
     >
-      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 py-2">
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-2">
         <div className="min-w-0">
           {!hidePanelTitle ? (
             <div className="mb-0.5 flex items-center gap-2">
               <SlidersHorizontal
                 size={13}
-                className="text-[var(--accent-amber)]"
+                style={{ color: "var(--accent-blue)" }}
               />
               <h2 className="text-xs font-semibold text-[var(--text-secondary)]">
-                Inspector
+                Properties
               </h2>
             </div>
           ) : null}
-          <p className="truncate text-[13px] font-semibold text-[var(--text-primary)]">
+          <p className="truncate text-[13px] font-bold text-[var(--text-primary)]">
             {clip.name}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
-          <span className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]">
+          <span
+            className="shrink-0 rounded-[3px] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white"
+            style={{ backgroundColor: kindColor }}
+          >
             {kindLabel}
           </span>
-          <span className="font-mono text-[11px] tabular-nums text-[var(--text-muted)]">
+          <span className="font-mono text-[10px] tabular-nums text-[var(--text-muted)]">
             {localTime.toFixed(2)}s
           </span>
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3">
-        <Section title="Transform">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
+        <Section
+          title="Transform"
+          open={openSections.transform}
+          onToggle={() => toggleSection("transform")}
+          sectionRef={(node) => {
+            sectionRefs.current.transform = node;
+          }}
+        >
           {renderScrubWithKeyframes(
             "x",
             "X",
             clip.transform.x,
             (next) => updateTransform("x", next),
-            { step: 1, precision: 0, suffix: "px" }
+            { step: 1, precision: 0, suffix: "px", id: "property-field-x" }
           )}
           {renderScrubWithKeyframes(
             "y",
@@ -692,14 +836,19 @@ export function PropertiesInspector({
             "Scale",
             clip.transform.scale,
             (next) => updateTransform("scale", next),
-            { min: 0, step: 0.01, precision: 2 }
+            { min: 0, step: 0.01, precision: 2, id: "property-field-scale" }
           )}
           {renderScrubWithKeyframes(
             "rotation",
             "Rotation",
             clip.transform.rotation,
             (next) => updateTransform("rotation", next),
-            { step: 1, precision: 0, suffix: "°" }
+            {
+              step: 1,
+              precision: 0,
+              suffix: "°",
+              id: "property-field-rotation",
+            }
           )}
           {renderScrubWithKeyframes(
             "opacity",
@@ -710,7 +859,14 @@ export function PropertiesInspector({
           )}
         </Section>
 
-        <Section title="Timing">
+        <Section
+          title="Timing"
+          open={openSections.timing}
+          onToggle={() => toggleSection("timing")}
+          sectionRef={(node) => {
+            sectionRefs.current.timing = node;
+          }}
+        >
           {renderPlainScrub(
             "timelineStart",
             "Start",
@@ -748,7 +904,14 @@ export function PropertiesInspector({
         </Section>
 
         {showAudio ? (
-          <Section title="Audio">
+          <Section
+            title="Audio"
+            open={openSections.audio}
+            onToggle={() => toggleSection("audio")}
+            sectionRef={(node) => {
+              sectionRefs.current.audio = node;
+            }}
+          >
             {renderScrubWithKeyframes(
               "volume",
               "Volume",
@@ -810,7 +973,15 @@ export function PropertiesInspector({
         ) : null}
 
         {template && template.propSchema.length > 0 ? (
-          <Section title="Template properties" hint={template.name}>
+          <Section
+            title="Template properties"
+            hint={template.name}
+            open={openSections.template}
+            onToggle={() => toggleSection("template")}
+            sectionRef={(node) => {
+              sectionRefs.current.template = node;
+            }}
+          >
             {template.propSchema.map((field) =>
               renderTemplateField(field)
             )}

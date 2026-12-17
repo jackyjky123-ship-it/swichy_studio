@@ -170,6 +170,57 @@ describe("PropertiesInspector empty states", () => {
   });
 });
 
+describe("PropertiesInspector Blender sub-panels and single-diamond keyframing", () => {
+  it("collapses and expands sections from the header", () => {
+    loadManifest();
+    useEditorStore.getState().selectClip("clip-motion");
+    render(<PropertiesInspector />);
+
+    const header = screen.getByRole("button", { name: "Transform" });
+    expect(header).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByLabelText("X")).toBeInTheDocument();
+
+    fireEvent.click(header);
+    expect(header).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByLabelText("X")).not.toBeInTheDocument();
+
+    fireEvent.click(header);
+    expect(header).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByLabelText("X")).toBeInTheDocument();
+  });
+
+  it("shows a single diamond for unkeyed properties and reveals the detail strip after adding a keyframe", () => {
+    loadManifest();
+    useEditorStore.getState().selectClip("clip-motion");
+    useEditorStore.getState().setCurrentTime(3); // local time = 1s
+    render(<PropertiesInspector />);
+
+    const toggle = screen.getByTestId("keyframe-toggle-x");
+    expect(toggle).toHaveTextContent("◇");
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByLabelText("X easing")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Previous X keyframe" })
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveTextContent("◆");
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("keyframe-count-x")).toHaveTextContent("1");
+    expect(screen.getByLabelText("X easing")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Previous X keyframe" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Next X keyframe" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /X keyframe at 1\.00s/ })
+    ).toBeInTheDocument();
+  });
+});
+
 describe("PropertiesInspector transform, timing, and audio", () => {
   it("updates transform values and clamps opacity", () => {
     loadManifest();
