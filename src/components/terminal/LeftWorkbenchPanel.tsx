@@ -93,7 +93,7 @@ export function LeftWorkbenchPanel({
       <div
         role="tablist"
         aria-label="Left workbench"
-        className="flex shrink-0 items-stretch border-b"
+        className="flex shrink-0 items-center gap-1 overflow-hidden border-b px-2"
         style={{
           height: "var(--panel-header-h)",
           borderColor: "var(--border-subtle)",
@@ -109,30 +109,14 @@ export function LeftWorkbenchPanel({
             aria-selected={activeTab === "assistant"}
             aria-controls="workbench-panel-assistant"
             onClick={() => setActiveTab("assistant")}
-            className="flex min-w-0 flex-1 items-center justify-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition-colors"
-            style={{
-              borderColor:
-                activeTab === "assistant"
-                  ? "var(--accent-amber)"
-                  : "transparent",
-              color:
-                activeTab === "assistant"
-                  ? "var(--text-primary)"
-                  : "var(--text-secondary)",
-              backgroundColor:
-                activeTab === "assistant" ? "var(--bg-panel)" : "transparent",
-            }}
+            className={[
+              "flex h-6 min-w-0 shrink-0 items-center gap-1.5 rounded-[4px] px-2.5 text-xs font-medium transition-colors focus:outline-none",
+              activeTab === "assistant"
+                ? "bg-[var(--accent-blue)] text-white"
+                : "bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]",
+            ].join(" ")}
           >
-            <Sparkles
-              className="h-3.5 w-3.5 shrink-0"
-              style={{
-                color:
-                  activeTab === "assistant"
-                    ? "var(--accent-amber)"
-                    : "var(--text-muted)",
-              }}
-              aria-hidden="true"
-            />
+            <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="truncate">Assistant</span>
           </button>
         ) : null}
@@ -145,28 +129,14 @@ export function LeftWorkbenchPanel({
           aria-selected={activeTab === "terminal"}
           aria-controls="workbench-panel-terminal"
           onClick={() => setActiveTab("terminal")}
-          className="flex min-w-0 flex-1 items-center justify-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition-colors"
-          style={{
-            borderColor:
-              activeTab === "terminal" ? "var(--accent-amber)" : "transparent",
-            color:
-              activeTab === "terminal"
-                ? "var(--text-primary)"
-                : "var(--text-secondary)",
-            backgroundColor:
-              activeTab === "terminal" ? "var(--bg-panel)" : "transparent",
-          }}
+          className={[
+            "flex h-6 min-w-0 shrink-0 items-center gap-1.5 rounded-[4px] px-2.5 text-xs font-medium transition-colors focus:outline-none",
+            activeTab === "terminal"
+              ? "bg-[var(--accent-blue)] text-white"
+              : "bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]",
+          ].join(" ")}
         >
-          <TerminalIcon
-            className="h-3.5 w-3.5 shrink-0"
-            style={{
-              color:
-                activeTab === "terminal"
-                  ? "var(--accent-amber)"
-                  : "var(--text-muted)",
-            }}
-            aria-hidden="true"
-          />
+          <TerminalIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span className="truncate">Terminal</span>
           <span
             data-testid="terminal-live-indicator"
@@ -189,49 +159,39 @@ export function LeftWorkbenchPanel({
           aria-selected={activeTab === "motion"}
           aria-controls="workbench-panel-motion"
           onClick={() => setActiveTab("motion")}
-          className="flex min-w-0 flex-1 items-center justify-center gap-1.5 border-b-2 px-2 text-xs font-semibold transition-colors"
-          style={{
-            borderColor:
-              activeTab === "motion" ? "var(--accent-amber)" : "transparent",
-            color:
-              activeTab === "motion"
-                ? "var(--text-primary)"
-                : "var(--text-secondary)",
-            backgroundColor:
-              activeTab === "motion" ? "var(--bg-panel)" : "transparent",
-          }}
+          className={[
+            "flex h-6 min-w-0 shrink-0 items-center gap-1.5 rounded-[4px] px-2.5 text-xs font-medium transition-colors focus:outline-none",
+            activeTab === "motion"
+              ? "bg-[var(--accent-blue)] text-white"
+              : "bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]",
+          ].join(" ")}
         >
-          <FileCode2
-            className="h-3.5 w-3.5 shrink-0"
-            style={{
-              color:
-                activeTab === "motion"
-                  ? "var(--accent-amber)"
-                  : "var(--text-muted)",
-            }}
-            aria-hidden="true"
-          />
+          <FileCode2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span className="truncate">Code</span>
           <span
             data-testid="motion-file-count"
             aria-label={`${files.length} motion files`}
-            className="shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[11px] leading-none"
-            style={{
-              backgroundColor: "var(--bg-canvas)",
-              color: "var(--text-secondary)",
-            }}
+            className={[
+              "shrink-0 rounded-[3px] px-1.5 py-0.5 font-mono text-[10px] leading-none",
+              activeTab === "motion"
+                ? "bg-[var(--bg-canvas)]/40 text-white"
+                : "bg-[var(--bg-canvas)] text-[var(--text-secondary)]",
+            ].join(" ")}
           >
             {files.length}
           </span>
           {compileStatus ? (
             <span
               data-testid="motion-tab-compile-badge"
-              className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold leading-none"
+              className="shrink-0 rounded-[3px] px-1.5 py-0.5 text-[10px] font-semibold leading-none"
               style={{
                 color: compileOk
                   ? "var(--accent-success)"
                   : "var(--accent-danger)",
-                backgroundColor: "var(--bg-canvas)",
+                backgroundColor:
+                  activeTab === "motion"
+                    ? "color-mix(in srgb, var(--bg-canvas) 75%, transparent)"
+                    : "var(--bg-canvas)",
               }}
             >
               {compileOk ? "OK" : "Error"}

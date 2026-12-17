@@ -12,6 +12,7 @@ import {
   Clock,
   FileCode,
   Film,
+  Info,
   LayoutTemplate,
   Loader2,
   MousePointer2,
@@ -913,232 +914,200 @@ export function AiChatPane({
         </div>
       ) : null}
 
-      <header
-        className="flex shrink-0 items-center justify-between gap-2 border-b px-3"
-        style={{
-          height: "var(--panel-header-h)",
-          borderColor: "var(--border-subtle)",
-        }}
-      >
-        <h2 className="truncate text-xs font-semibold">Assistant</h2>
-
-        <div className="flex shrink-0 items-center gap-1">
-          <button
-            type="button"
-            onClick={() => void runDetection(customPathsRef.current)}
-            aria-label="Refresh AI provider detection"
-            title="Refresh provider detection"
-            className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] border transition-colors hover:opacity-80"
-            style={{
-              backgroundColor: "var(--bg-surface)",
-              borderColor: "var(--border-subtle)",
-              color: "var(--text-secondary)",
-            }}
-          >
-            <RefreshCw
-              className={`h-3.5 w-3.5 ${detecting ? "animate-spin" : ""}`}
-              aria-hidden="true"
-            />
-          </button>
-
-          <div className="relative">
-            <button
-              type="button"
-              onClick={handleToggleSettings}
-              aria-label="Provider settings"
-              title="Custom binary paths"
-              aria-expanded={settingsOpen}
-              aria-haspopup="dialog"
-              className="flex h-6 w-6 items-center justify-center rounded-[var(--radius-sm)] border transition-colors hover:opacity-80"
-              style={{
-                backgroundColor: "var(--bg-surface)",
-                borderColor: "var(--border-subtle)",
-                color: "var(--text-secondary)",
-              }}
-            >
-              <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-
-            {settingsOpen ? (
-              <div
-                role="dialog"
-                aria-label="Provider custom binary paths"
-                className="absolute right-0 top-full z-30 mt-1.5 w-72 rounded-[var(--radius-lg)] border p-3 shadow-xl"
-                style={{
-                  backgroundColor: "var(--bg-elevated)",
-                  borderColor: "var(--border-strong)",
-                }}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-semibold">
-                    Custom binary paths
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setSettingsOpen(false)}
-                    aria-label="Close provider settings"
-                    className="flex h-5 w-5 items-center justify-center rounded hover:opacity-80"
-                    style={{ color: "var(--text-muted)" }}
-                  >
-                    <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-                <p
-                  className="mt-1 text-[11px] leading-relaxed"
-                  style={{ color: "var(--text-secondary)" }}
-                >
-                  Override the executable used to detect each desktop agent.
-                </p>
-
-                <div className="mt-2.5 space-y-2">
-                  {providerItems.map((provider) => (
-                    <label key={provider.id} className="block">
-                      <span
-                        className="mb-0.5 block text-[11px] font-medium"
-                        style={{ color: "var(--text-secondary)" }}
-                      >
-                        {provider.displayName}
-                      </span>
-                      <input
-                        type="text"
-                        value={draftPaths[provider.id] ?? ""}
-                        onChange={(event) =>
-                          setDraftPaths((previous) => ({
-                            ...previous,
-                            [provider.id]: event.target.value,
-                          }))
-                        }
-                        aria-label={`Custom binary path for ${provider.displayName}`}
-                        placeholder={provider.binaryName}
-                        className="w-full rounded-[var(--radius-sm)] border px-2 py-1 text-xs outline-none"
-                        style={{
-                          backgroundColor: "var(--bg-canvas)",
-                          borderColor: "var(--border-subtle)",
-                          color: "var(--text-primary)",
-                        }}
-                      />
-                    </label>
-                  ))}
-                </div>
-
-                {onOpenSettings ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSettingsOpen(false);
-                      onOpenSettings();
-                    }}
-                    className="mt-2.5 w-full rounded-[var(--radius-sm)] border px-2 py-1 text-[11px] font-medium transition-colors hover:opacity-80"
-                    style={{
-                      backgroundColor: "var(--bg-surface)",
-                      borderColor: "var(--border-subtle)",
-                      color: "var(--text-secondary)",
-                    }}
-                  >
-                    Open app settings
-                  </button>
-                ) : null}
-
-                <div className="mt-2.5 flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setDraftPaths({})}
-                    className="rounded-[var(--radius-sm)] border px-2 py-1 text-[11px] font-medium transition-colors hover:opacity-80"
-                    style={{
-                      backgroundColor: "var(--bg-surface)",
-                      borderColor: "var(--border-subtle)",
-                      color: "var(--text-secondary)",
-                    }}
-                  >
-                    Clear
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSaveCustomPaths}
-                    className="rounded-[var(--radius-sm)] px-2.5 py-1 text-[11px] font-semibold"
-                    style={{
-                      backgroundColor: "var(--accent-amber)",
-                      color: "var(--bg-canvas)",
-                    }}
-                  >
-                    Save &amp; redetect
-                  </button>
-                </div>
-              </div>
-            ) : null}
-          </div>
-        </div>
-      </header>
-
       <div
-        className="shrink-0 border-b px-2.5 py-1.5"
+        className="flex shrink-0 flex-col gap-1 border-b px-2 py-1.5"
         style={{ borderColor: "var(--border-subtle)" }}
       >
-        <div
-          role="tablist"
-          aria-label="AI providers"
-          className="flex h-7 items-center gap-1 overflow-x-auto [scrollbar-width:none]"
-        >
-          {providerItems.map((provider) => {
-            const selected = provider.id === selectedProviderId;
-            const tooltip = provider.available
-              ? `Detected${
-                  provider.resolvedPath
-                    ? `: ${provider.resolvedPath}`
-                    : provider.version
-                      ? ` (v${provider.version})`
-                      : ""
-                }`
-              : provider.installHint ??
-                `Install ${provider.binaryName} and ensure it is on PATH.`;
-            return (
-              <button
-                key={provider.id}
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-label={`${provider.displayName} (${
-                  provider.available ? "available" : "unavailable"
-                })`}
-                title={tooltip}
-                onClick={() => {
-                  providerTouchedRef.current = true;
-                  setSelectedProviderId(provider.id);
-                }}
-                className="flex h-7 min-w-0 flex-1 items-center justify-center gap-1 rounded-[var(--radius-sm)] border px-1.5 text-[11px] font-medium transition-colors"
-                style={{
-                  backgroundColor: selected
-                    ? "var(--bg-elevated)"
-                    : "var(--bg-surface)",
-                  borderColor: selected
-                    ? "var(--accent-amber)"
-                    : "var(--border-subtle)",
-                  color: selected
-                    ? "var(--text-primary)"
-                    : "var(--text-secondary)",
-                }}
-              >
-                <span
-                  className="h-1.5 w-1.5 shrink-0 rounded-full"
-                  style={{
-                    backgroundColor: provider.available
-                      ? "var(--accent-success)"
-                      : "var(--text-muted)",
-                  }}
+        <div className="flex min-w-0 items-center gap-1.5">
+          <div
+            role="tablist"
+            aria-label="AI providers"
+            className="flex min-w-0 flex-1 items-center gap-1"
+          >
+            {providerItems.map((provider) => {
+              const selected = provider.id === selectedProviderId;
+              const tooltip = provider.available
+                ? `Detected${
+                    provider.resolvedPath
+                      ? `: ${provider.resolvedPath}`
+                      : provider.version
+                        ? ` (v${provider.version})`
+                        : ""
+                  }`
+                : provider.installHint ??
+                  `Install ${provider.binaryName} and ensure it is on PATH.`;
+              return (
+                <button
+                  key={provider.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-label={`${provider.displayName} (${
+                    provider.available ? "available" : "unavailable"
+                  })`}
                   title={tooltip}
-                  aria-hidden="true"
-                />
-                <span className="truncate">{provider.displayName}</span>
+                  onClick={() => {
+                    providerTouchedRef.current = true;
+                    setSelectedProviderId(provider.id);
+                  }}
+                  className={[
+                    "flex h-6 min-w-0 flex-1 items-center justify-center rounded-[4px] px-1 text-[11px] font-medium transition-colors focus:outline-none",
+                    selected
+                      ? "bg-[var(--accent-blue)] text-white"
+                      : "bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]",
+                  ].join(" ")}
+                >
+                  <span className="truncate">{provider.displayName}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              onClick={() => void runDetection(customPathsRef.current)}
+              aria-label="Refresh AI provider detection"
+              title="Refresh provider detection"
+              className="flex h-[22px] w-[22px] items-center justify-center rounded-[4px] transition-colors hover:bg-[var(--bg-elevated)]"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              <RefreshCw
+                className={`h-3 w-3 ${detecting ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+            </button>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={handleToggleSettings}
+                aria-label="Provider settings"
+                title="Custom binary paths"
+                aria-expanded={settingsOpen}
+                aria-haspopup="dialog"
+                className="flex h-[22px] w-[22px] items-center justify-center rounded-[4px] transition-colors hover:bg-[var(--bg-elevated)]"
+                style={{ color: "var(--text-secondary)" }}
+              >
+                <Settings className="h-3 w-3" aria-hidden="true" />
               </button>
-            );
-          })}
+
+              {settingsOpen ? (
+                <div
+                  role="dialog"
+                  aria-label="Provider custom binary paths"
+                  className="absolute right-0 top-full z-30 mt-1.5 w-72 rounded-[6px] border p-3 shadow-xl"
+                  style={{
+                    backgroundColor: "var(--bg-elevated)",
+                    borderColor: "var(--border-strong)",
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-semibold">
+                      Custom binary paths
+                    </h3>
+                    <button
+                      type="button"
+                      onClick={() => setSettingsOpen(false)}
+                      aria-label="Close provider settings"
+                      className="flex h-5 w-5 items-center justify-center rounded hover:opacity-80"
+                      style={{ color: "var(--text-muted)" }}
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <p
+                    className="mt-1 text-[11px] leading-relaxed"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    Override the executable used to detect each desktop agent.
+                  </p>
+
+                  <div className="mt-2.5 space-y-2">
+                    {providerItems.map((provider) => (
+                      <label key={provider.id} className="block">
+                        <span
+                          className="mb-0.5 block text-[11px] font-medium"
+                          style={{ color: "var(--text-secondary)" }}
+                        >
+                          {provider.displayName}
+                        </span>
+                        <input
+                          type="text"
+                          value={draftPaths[provider.id] ?? ""}
+                          onChange={(event) =>
+                            setDraftPaths((previous) => ({
+                              ...previous,
+                              [provider.id]: event.target.value,
+                            }))
+                          }
+                          aria-label={`Custom binary path for ${provider.displayName}`}
+                          placeholder={provider.binaryName}
+                          className="w-full rounded-[4px] border px-2 py-1 text-xs outline-none"
+                          style={{
+                            backgroundColor: "var(--bg-canvas)",
+                            borderColor: "var(--border-subtle)",
+                            color: "var(--text-primary)",
+                          }}
+                        />
+                      </label>
+                    ))}
+                  </div>
+
+                  {onOpenSettings ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSettingsOpen(false);
+                        onOpenSettings();
+                      }}
+                      className="mt-2.5 w-full rounded-[4px] border px-2 py-1 text-[11px] font-medium transition-colors hover:opacity-80"
+                      style={{
+                        backgroundColor: "var(--bg-surface)",
+                        borderColor: "var(--border-subtle)",
+                        color: "var(--text-secondary)",
+                      }}
+                    >
+                      Open app settings
+                    </button>
+                  ) : null}
+
+                  <div className="mt-2.5 flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDraftPaths({})}
+                      className="rounded-[4px] border px-2 py-1 text-[11px] font-medium transition-colors hover:opacity-80"
+                      style={{
+                        backgroundColor: "var(--bg-surface)",
+                        borderColor: "var(--border-subtle)",
+                        color: "var(--text-secondary)",
+                      }}
+                    >
+                      Clear
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveCustomPaths}
+                      className="rounded-[4px] px-2.5 py-1 text-[11px] font-semibold"
+                      style={{
+                        backgroundColor: "var(--accent-blue)",
+                        color: "white",
+                      }}
+                    >
+                      Save &amp; redetect
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          </div>
         </div>
 
         {providerError ? (
           <p
             role="alert"
             title={providerError}
-            className="mt-1 truncate text-[11px]"
+            className="truncate text-[11px]"
             style={{ color: "var(--accent-danger)" }}
           >
             {providerError}
@@ -1149,13 +1118,12 @@ export function AiChatPane({
           <p
             role="note"
             title={selectedInstallHint}
-            className="mt-1 flex items-center gap-1 text-[11px]"
+            className="flex items-center gap-1.5 px-0.5 text-[10px] leading-snug"
             style={{ color: "var(--text-muted)" }}
           >
-            <AlertCircle
-              className="h-3 w-3 shrink-0"
-              aria-hidden="true"
-            />
+            <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+              <Info className="h-3 w-3" aria-hidden="true" />
+            </span>
             <span className="truncate">{selectedInstallHint}</span>
           </p>
         ) : null}
@@ -1192,7 +1160,7 @@ export function AiChatPane({
                   type="button"
                   onClick={() => handleStarterPrompt(starter)}
                   title="Use starter prompt"
-                  className="w-full rounded-[var(--radius-md)] border px-2.5 py-2 text-left text-xs transition-colors hover:bg-[var(--bg-elevated)]"
+                  className="w-full rounded-[5px] border px-2.5 py-2 text-left text-xs transition-colors hover:bg-[var(--bg-elevated)]"
                   style={{
                     backgroundColor: "var(--bg-surface)",
                     borderColor: "var(--border-subtle)",
@@ -1270,14 +1238,14 @@ export function AiChatPane({
         ) : null}
 
         <div
-          className="rounded-[var(--radius-md)] border"
+          className="rounded-[6px] border"
           style={{
-            backgroundColor: "var(--bg-surface)",
+            backgroundColor: "var(--bg-sunken)",
             borderColor: "var(--border-subtle)",
           }}
         >
           <div
-            className="flex flex-wrap items-center gap-1 border-b px-2 py-1"
+            className="flex flex-wrap items-center gap-1 border-b px-2 py-1.5"
             style={{ borderColor: "var(--border-subtle)" }}
           >
             <button
@@ -1285,18 +1253,12 @@ export function AiChatPane({
               aria-pressed={includePlayheadContext}
               onClick={() => setIncludePlayheadContext((value) => !value)}
               title="Include current playhead time in the agent prompt"
-              className="inline-flex h-6 items-center gap-1 rounded-[var(--radius-sm)] border px-1.5 text-[11px] font-medium transition-colors"
-              style={{
-                backgroundColor: includePlayheadContext
-                  ? "var(--bg-elevated)"
-                  : "transparent",
-                borderColor: includePlayheadContext
-                  ? "var(--accent-amber)"
-                  : "var(--border-subtle)",
-                color: includePlayheadContext
-                  ? "var(--accent-amber)"
-                  : "var(--text-muted)",
-              }}
+              className={[
+                "inline-flex h-5 items-center gap-1 rounded-[4px] px-1.5 text-[10px] font-medium transition-colors focus:outline-none",
+                includePlayheadContext
+                  ? "bg-[var(--accent-blue)] text-white"
+                  : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+              ].join(" ")}
             >
               <Clock className="h-3 w-3" aria-hidden="true" />
               Playhead
@@ -1306,18 +1268,12 @@ export function AiChatPane({
               aria-pressed={includeSelectedClipContext}
               onClick={() => setIncludeSelectedClipContext((value) => !value)}
               title="Include selected clips in the agent prompt"
-              className="inline-flex h-6 items-center gap-1 rounded-[var(--radius-sm)] border px-1.5 text-[11px] font-medium transition-colors"
-              style={{
-                backgroundColor: includeSelectedClipContext
-                  ? "var(--bg-elevated)"
-                  : "transparent",
-                borderColor: includeSelectedClipContext
-                  ? "var(--accent-amber)"
-                  : "var(--border-subtle)",
-                color: includeSelectedClipContext
-                  ? "var(--accent-amber)"
-                  : "var(--text-muted)",
-              }}
+              className={[
+                "inline-flex h-5 items-center gap-1 rounded-[4px] px-1.5 text-[10px] font-medium transition-colors focus:outline-none",
+                includeSelectedClipContext
+                  ? "bg-[var(--accent-blue)] text-white"
+                  : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+              ].join(" ")}
             >
               <MousePointer2 className="h-3 w-3" aria-hidden="true" />
               Selected Clip
@@ -1327,18 +1283,12 @@ export function AiChatPane({
               aria-pressed={includeTemplatesContext}
               onClick={() => setIncludeTemplatesContext((value) => !value)}
               title="Include built-in template metadata in the agent prompt"
-              className="inline-flex h-6 items-center gap-1 rounded-[var(--radius-sm)] border px-1.5 text-[11px] font-medium transition-colors"
-              style={{
-                backgroundColor: includeTemplatesContext
-                  ? "var(--bg-elevated)"
-                  : "transparent",
-                borderColor: includeTemplatesContext
-                  ? "var(--accent-amber)"
-                  : "var(--border-subtle)",
-                color: includeTemplatesContext
-                  ? "var(--accent-amber)"
-                  : "var(--text-muted)",
-              }}
+              className={[
+                "inline-flex h-5 items-center gap-1 rounded-[4px] px-1.5 text-[10px] font-medium transition-colors focus:outline-none",
+                includeTemplatesContext
+                  ? "bg-[var(--accent-blue)] text-white"
+                  : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+              ].join(" ")}
             >
               <LayoutTemplate className="h-3 w-3" aria-hidden="true" />
               Templates
@@ -1354,8 +1304,8 @@ export function AiChatPane({
             aria-label="Prompt"
             placeholder={`Ask ${
               selectedProvider?.displayName ?? "the agent"
-            } to edit your timeline…`}
-            className="block max-h-36 w-full resize-none bg-transparent px-2.5 py-2 text-[13px] leading-relaxed outline-none placeholder:opacity-60"
+            } to edit your timeline...`}
+            className="block max-h-36 w-full resize-none bg-transparent px-2.5 py-2 text-[13px] leading-relaxed outline-none placeholder:text-[var(--text-muted)]"
             style={{ color: "var(--text-primary)" }}
           />
 
@@ -1370,14 +1320,11 @@ export function AiChatPane({
                 disabled={extracting}
                 aria-label="Attach Reference Video"
                 title="Attach a reference video to copy style, motion, and pacing"
-                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border transition-colors hover:bg-[var(--bg-elevated)] disabled:opacity-60"
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] transition-colors hover:bg-[var(--bg-elevated)] disabled:opacity-60"
                 style={{
                   backgroundColor: referenceVideo
                     ? "var(--bg-elevated)"
                     : "transparent",
-                  borderColor: referenceVideo
-                    ? "var(--accent-amber)"
-                    : "var(--border-subtle)",
                   color: referenceVideo
                     ? "var(--accent-amber)"
                     : "var(--text-secondary)",
@@ -1393,7 +1340,7 @@ export function AiChatPane({
                 )}
               </button>
               <span
-                className="truncate font-mono text-[11px] tabular-nums"
+                className="truncate font-mono text-[10px] tabular-nums"
                 style={{ color: "var(--text-muted)" }}
               >
                 {includePlayheadContext
@@ -1409,7 +1356,7 @@ export function AiChatPane({
                   onClick={() => void handleStop()}
                   disabled={stopping}
                   aria-label="Stop agent run"
-                  className="inline-flex h-6 items-center gap-1 rounded-[var(--radius-sm)] border px-2 text-[11px] font-medium disabled:opacity-60"
+                  className="inline-flex h-6 items-center gap-1 rounded-[4px] border px-2 text-[11px] font-medium disabled:opacity-60"
                   style={{
                     backgroundColor: "var(--bg-elevated)",
                     borderColor: "var(--accent-danger)",
@@ -1427,12 +1374,7 @@ export function AiChatPane({
                 disabled={!canSend}
                 aria-label="Send prompt"
                 title="Send prompt (Enter)"
-                className="inline-flex h-6 items-center gap-1 rounded-[var(--radius-sm)] border px-2.5 text-[11px] font-semibold disabled:cursor-not-allowed disabled:opacity-50"
-                style={{
-                  backgroundColor: "var(--accent-amber)",
-                  borderColor: "var(--accent-amber)",
-                  color: "var(--bg-canvas)",
-                }}
+                className="inline-flex h-6 items-center gap-1 rounded-[4px] bg-[var(--accent-blue)] px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-[var(--accent-blue-hover)] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <Send className="h-3 w-3" aria-hidden="true" />
                 Send
