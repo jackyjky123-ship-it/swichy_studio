@@ -1,21 +1,24 @@
 @import "tailwindcss";
 
 :root {
-  /* Broadcast Studio Dark surfaces */
-  --bg-canvas: #0B0D10;
-  --bg-sunken: #0B0D10;
-  --bg-panel: #12161C;
-  --bg-surface: #1A2029;
-  --bg-elevated: #222935;
-  --border-subtle: #262F3D;
-  --border-strong: #334155;
+  /* Blender Dark graphite surfaces */
+  --bg-canvas: #181818;
+  --bg-gutter: #181818;
+  --bg-sunken: #1D1D1D;
+  --bg-panel: #282828;
+  --bg-surface: #303030;
+  --bg-elevated: #3D3D3D;
+  --border-subtle: #3A3A3A;
+  --border-strong: #4E4E4E;
 
   /* Text hierarchy */
-  --text-primary: #F1F5F9;
-  --text-secondary: #94A3B8;
-  --text-muted: #64748B;
+  --text-primary: #E6E6E6;
+  --text-secondary: #A6A6A6;
+  --text-muted: #737373;
 
   /* Studio accents */
+  --accent-blue: #4772B3;
+  --accent-blue-hover: #5584C9;
   --accent-amber: #F59E0B;
   --accent-amber-hover: #FBBF24;
   --accent-danger: #EF4444;
@@ -26,9 +29,13 @@
   --track-bcut: #FB923C;
   --track-acut: #34D399;
   --track-voice: #A78BFA;
+  --track-motion-fill: #2A6E8C;
+  --track-bcut-fill: #8A562B;
+  --track-acut-fill: #2C7A5B;
+  --track-voice-fill: #5D4B8C;
 
   /* Layout & radii hierarchy */
-  --panel-header-h: 36px;
+  --panel-header-h: 32px;
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 10px;
@@ -84,7 +91,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Subtle Broadcast Dark scrollbars */
+/* Subtle Blender Dark scrollbars */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
