@@ -1,0 +1,806 @@
+import { useEffect } from "react";
+import type { ChangeEvent, ReactNode } from "react";
+import { ChevronLeft, ChevronRight, SlidersHorizontal } from "lucide-react";
+import {
+  EASING_TYPES,
+  type Clip,
+  type ClipTransform,
+  type EasingType,
+  type Keyframe,
+  type KeyframableProperty,
+  type PropSchemaField,
+  type PropValue,
+  type TemplateMeta,
+} from "../../types/project";
+import { findKeyframeAtTime } from "../../engine/keyframes";
+import { BUILTIN_TEMPLATES } from "../../templates/builtinTemplates";
+import { useEditorStore } from "../../store/useEditorStore";
+import { ScrubNumberInput } from "./ScrubNumberInput";
+
+export interface PropertiesInspectorProps {
+  /** Override the selected clip (useful for tests and external control). */
+  clipId?: string;
+  className?: string;
+}
+
+const EASING_LABELS: Record<EasingType, string> = {
+  linear: "Linear",
+  easeIn: "Ease In",
+  easeOut: "Ease Out",
+  easeInOut: "Ease In/Out",
+  spring: "Spring",
+};
+
+const KEYFRAME_TIME_TOLERANCE = 0.05;
+const TIME_EPSILON = 1e-4;
+const MIN_DURATION = 0.05;
+
+function domId(...parts: string[]): string {
+  return parts.join("-").replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
+function decimalsForStep(step: number | undefined): number {
+  if (typeof step !== "number" || !Number.isFinite(step) || step <= 0) {
+    return 0;
+  }
+  const text = step.toString();
+  if (text.includes("e-")) {
+    const exponent = Number(text.split("e-")[1]);
+    return Number.isFinite(exponent)
+      ? Math.min(4, Math.max(0, exponent))
+      : 0;
+  }
+  const dot = text.indexOf(".");
+  return dot >= 0 ? Math.min(4, text.length - dot - 1) : 0;
+}
+
+function matchesTemplate(
+  clip: Clip,
+  meta: TemplateMeta
+): boolean {
+  const modulePath = clip.motionModule?.trim();
+  if (modulePath) {
+    if (meta.modulePath) {
+      if (
+        modulePath === meta.modulePath ||
+        modulePath.endsWith(meta.modulePath) ||
+        meta.modulePath.endsWith(modulePath)
+      ) {
+        return true;
+      }
+    }
+    if (modulePath === meta.id || modulePath === `${meta.id}.ts`) {
+      return true;
+    }
+    if (meta.id && modulePath.includes(meta.id)) {
+      return true;
+    }
+  }
+  if (clip.name && meta.name && clip.name === meta.name) {
+    return true;
+  }
+  return false;
+}
+
+function resolveTemplate(
+  clip: Clip,
+  templates: TemplateMeta[] | undefined
+): TemplateMeta | undefined {
+  if (templates && templates.length > 0) {
+    const fromManifest = templates.find((meta) =>
+      matchesTemplate(clip, meta)
+    );
+    if (fromManifest) return fromManifest;
+  }
+  return BUILTIN_TEMPLATES.find((meta) => matchesTemplate(clip, meta));
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function normalizeHexColor(value: string): string {
+  if (/^#[0-9a-fA-F]{6}$/.test(value)) return value;
+  if (/^#[0-9a-fA-F]{3}$/.test(value)) {
+    const [, r, g, b] = value;
+    return `#${r}${r}${g}${g}${b}${b}`;
+  }
+  return "#000000";
+}
+
+function Section({
+  title,
+  hint,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="space-y-2">
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-1.5">
+        <h3 className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[var(--text-muted)]">
+          {title}
+        </h3>
+        {hint ? (
+          <span className="truncate text-[10px] text-[var(--text-muted)]">
+            {hint}
+          </span>
+        ) : null}
+      </div>
+      <div className="space-y-2">{children}</div>
+    </section>
+  );
+}
+
+export function PropertiesInspector({
+  clipId,
+  className,
+}: PropertiesInspectorProps) {
+  const manifest = useEditorStore((state) => state.manifest);
+  const selectedClipIds = useEditorStore((state) => state.selectedClipIds);
+  const currentTime = useEditorStore((state) => state.currentTime);
+  const selectedKeyframe = useEditorStore((state) => state.selectedKeyframe);
+
+  const updateClip = useEditorStore((state) => state.updateClip);
+  const updateClipTransform = useEditorStore(
+    (state) => state.updateClipTransform
+  );
+  const updateClipProp = useEditorStore((state) => state.updateClipProp);
+  const moveClip = useEditorStore((state) => state.moveClip);
+  const addKeyframeForProperty = useEditorStore(
+    (state) => state.addKeyframeForProperty
+  );
+  const removeKeyframe = useEditorStore((state) => state.removeKeyframe);
+  const setCurrentTime = useEditorStore((state) => state.setCurrentTime);
+  const selectKeyframe = useEditorStore((state) => state.selectKeyframe);
+
+  const targetId =
+    clipId ??
+    (selectedClipIds.length === 1 ? selectedClipIds[0] : null);
+  const clip =
+    targetId && manifest
+      ? manifest.clips.find((candidate) => candidate.id === targetId) ?? null
+      : null;
+
+  const activeClipId = clip?.id ?? null;
+  useEffect(() => {
+    if (selectedKeyframe && selectedKeyframe.clipId !== activeClipId) {
+      selectKeyframe(null);
+    }
+  }, [activeClipId, selectedKeyframe, selectKeyframe]);
+
+  if (!clip) {
+    let emptyMessage: string;
+    if (!clipId && selectedClipIds.length > 1) {
+      emptyMessage =
+        "Multiple clips selected — select a single clip to inspect its properties.";
+    } else if (!clipId && (!manifest || selectedClipIds.length === 0)) {
+      emptyMessage =
+        "No clip selected — select a clip on the timeline to inspect its properties.";
+    } else {
+      emptyMessage = "Selected clip was not found in the project.";
+    }
+    return (
+      <aside
+        aria-label="Properties inspector"
+        className={[
+          "flex h-full min-h-0 flex-col bg-[var(--bg-panel)] text-[var(--text-primary)]",
+          className ?? "",
+        ].join(" ")}
+      >
+        <header className="flex items-center gap-2 border-b border-[var(--border-subtle)] px-3 py-2.5">
+          <SlidersHorizontal
+            size={13}
+            className="text-[var(--accent-amber)]"
+          />
+          <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+            Inspector
+          </h2>
+        </header>
+        <div className="flex flex-1 items-center justify-center px-5 py-8 text-center">
+          <p
+            role="status"
+            className="max-w-[220px] text-xs leading-relaxed text-[var(--text-muted)]"
+          >
+            {emptyMessage}
+          </p>
+        </div>
+      </aside>
+    );
+  }
+
+  const localTime = clamp(
+    currentTime - clip.timelineStart,
+    0,
+    Math.max(0, clip.duration)
+  );
+  const template = resolveTemplate(clip, manifest?.templates);
+  const showAudio =
+    clip.kind === "voice" ||
+    clip.kind === "a_cut" ||
+    clip.kind === "b_cut" ||
+    Boolean(clip.sourcePath);
+  const clipVolume =
+    typeof clip.volume === "number" && Number.isFinite(clip.volume)
+      ? clip.volume
+      : 1;
+
+  const updateTransform = (
+    key: keyof ClipTransform,
+    value: number
+  ): void => {
+    updateClipTransform(clip.id, {
+      [key]: value,
+    } as Partial<ClipTransform>);
+  };
+
+  const keyframeControls = (
+    property: KeyframableProperty,
+    label: string,
+    value: number
+  ): { inline: ReactNode; detail: ReactNode } => {
+    const frames = clip.keyframes?.[property] ?? [];
+    const sortedFrames = [...frames].sort((a, b) => a.time - b.time);
+    const atTime = findKeyframeAtTime(
+      frames,
+      localTime,
+      KEYFRAME_TIME_TOLERANCE
+    );
+    const selectedForProperty =
+      selectedKeyframe &&
+      selectedKeyframe.clipId === clip.id &&
+      selectedKeyframe.property === property
+        ? sortedFrames.find(
+            (kf) => kf.id === selectedKeyframe.keyframeId
+          )
+        : undefined;
+    const easingTarget = selectedForProperty ?? atTime;
+    const previous = [...sortedFrames]
+      .reverse()
+      .find((kf) => kf.time < localTime - TIME_EPSILON);
+    const next = sortedFrames.find(
+      (kf) => kf.time > localTime + TIME_EPSILON
+    );
+
+    const handleToggle = () => {
+      if (atTime) {
+        removeKeyframe(clip.id, property, atTime.id);
+        return;
+      }
+      const safeValue = Number.isFinite(value) ? value : 0;
+      const created = addKeyframeForProperty(clip.id, property, {
+        time: localTime,
+        value: safeValue,
+        easing: "linear",
+      });
+      if (created) {
+        selectKeyframe(clip.id, property, created.id);
+      }
+    };
+
+    const jumpTo = (kf: Keyframe) => {
+      selectKeyframe(clip.id, property, kf.id);
+      setCurrentTime(clip.timelineStart + kf.time);
+    };
+
+    const handleEasingChange = (
+      event: ChangeEvent<HTMLSelectElement>
+    ) => {
+      if (!easingTarget) return;
+      const easing = event.target.value as EasingType;
+      addKeyframeForProperty(clip.id, property, {
+        id: easingTarget.id,
+        time: easingTarget.time,
+        value: easingTarget.value,
+        easing,
+      });
+      selectKeyframe(clip.id, property, easingTarget.id);
+    };
+
+    const inline = (
+      <div className="flex shrink-0 items-center gap-0.5">
+        <button
+          type="button"
+          aria-label={`${label} keyframe`}
+          aria-pressed={Boolean(atTime)}
+          data-testid={`keyframe-toggle-${property}`}
+          title={
+            atTime
+              ? "Remove keyframe at playhead"
+              : "Add keyframe at playhead"
+          }
+          onClick={handleToggle}
+          className={[
+            "flex h-6 w-6 items-center justify-center rounded text-[11px] leading-none transition-colors",
+            "focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-amber)]",
+            atTime
+              ? "bg-[var(--accent-amber)]/15 text-[var(--accent-amber)]"
+              : "text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--accent-amber)]",
+          ].join(" ")}
+        >
+          ◆
+        </button>
+        <button
+          type="button"
+          aria-label={`Previous ${label} keyframe`}
+          title="Previous keyframe"
+          disabled={!previous}
+          onClick={() => previous && jumpTo(previous)}
+          className="flex h-6 w-5 items-center justify-center rounded text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-30"
+        >
+          <ChevronLeft size={12} />
+        </button>
+        <button
+          type="button"
+          aria-label={`Next ${label} keyframe`}
+          title="Next keyframe"
+          disabled={!next}
+          onClick={() => next && jumpTo(next)}
+          className="flex h-6 w-5 items-center justify-center rounded text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-30"
+        >
+          <ChevronRight size={12} />
+        </button>
+        <span
+          data-testid={`keyframe-count-${property}`}
+          aria-label={`${frames.length} keyframes`}
+          title={`${frames.length} keyframe${frames.length === 1 ? "" : "s"}`}
+          className="w-4 text-center font-mono text-[9px] tabular-nums text-[var(--text-muted)]"
+        >
+          {frames.length}
+        </span>
+        <select
+          aria-label={`${label} easing`}
+          title="Keyframe easing"
+          value={easingTarget?.easing ?? "linear"}
+          disabled={!easingTarget}
+          onChange={handleEasingChange}
+          className="h-6 w-[72px] rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 text-[9px] text-[var(--text-secondary)] outline-none focus:border-[var(--accent-amber)] disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          {EASING_TYPES.map((easing) => (
+            <option key={easing} value={easing}>
+              {EASING_LABELS[easing]}
+            </option>
+          ))}
+        </select>
+      </div>
+    );
+
+    const detail =
+      sortedFrames.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-1 pl-0.5">
+          {sortedFrames.map((kf) => {
+            const isSelected =
+              selectedKeyframe?.clipId === clip.id &&
+              selectedKeyframe.property === property &&
+              selectedKeyframe.keyframeId === kf.id;
+            return (
+              <button
+                key={kf.id}
+                type="button"
+                aria-label={`${label} keyframe at ${kf.time.toFixed(2)}s`}
+                aria-pressed={isSelected}
+                title={`${kf.value} @ ${kf.time.toFixed(2)}s — ${EASING_LABELS[kf.easing]}`}
+                onClick={() => selectKeyframe(clip.id, property, kf.id)}
+                className={[
+                  "flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9px] tabular-nums transition-colors",
+                  isSelected
+                    ? "border-[var(--accent-amber)] bg-[var(--accent-amber)]/15 text-[var(--accent-amber)]"
+                    : "border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]",
+                ].join(" ")}
+              >
+                <span aria-hidden="true" className="text-[8px]">
+                  ◆
+                </span>
+                {kf.time.toFixed(2)}s
+              </button>
+            );
+          })}
+        </div>
+      ) : null;
+
+    return { inline, detail };
+  };
+
+  const renderScrubWithKeyframes = (
+    property: KeyframableProperty,
+    label: string,
+    value: number,
+    onChange: (next: number) => void,
+    options: {
+      min?: number;
+      max?: number;
+      step?: number;
+      precision?: number;
+      suffix?: string;
+    } = {}
+  ): ReactNode => {
+    const controls = keyframeControls(property, label, value);
+    return (
+      <div key={`${clip.id}-${property}`} className="space-y-1">
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <ScrubNumberInput
+              label={label}
+              value={value}
+              onChange={onChange}
+              min={options.min}
+              max={options.max}
+              step={options.step}
+              precision={options.precision}
+              suffix={options.suffix}
+            />
+          </div>
+          {controls.inline}
+        </div>
+        {controls.detail}
+      </div>
+    );
+  };
+
+  const renderPlainScrub = (
+    key: string,
+    label: string,
+    value: number,
+    onChange: (next: number) => void,
+    options: {
+      min?: number;
+      max?: number;
+      step?: number;
+      precision?: number;
+      suffix?: string;
+    } = {}
+  ): ReactNode => (
+    <ScrubNumberInput
+      key={`${clip.id}-${key}`}
+      label={label}
+      value={value}
+      onChange={onChange}
+      min={options.min}
+      max={options.max}
+      step={options.step}
+      precision={options.precision}
+      suffix={options.suffix}
+    />
+  );
+
+  const renderTemplateField = (field: PropSchemaField): ReactNode => {
+    const rawValue: PropValue =
+      clip.props?.[field.key] !== undefined
+        ? (clip.props[field.key] as PropValue)
+        : field.defaultValue;
+    const fieldId = domId("prop", clip.id, field.key);
+    const currentNumber =
+      typeof rawValue === "number"
+        ? rawValue
+        : typeof rawValue === "string" && rawValue.trim() !== ""
+          ? Number(rawValue)
+          : 0;
+    const safeNumber = Number.isFinite(currentNumber) ? currentNumber : 0;
+
+    switch (field.type) {
+      case "text":
+        return (
+          <div key={field.key} className="flex items-center gap-2">
+            <label
+              htmlFor={fieldId}
+              className="min-w-0 flex-1 truncate text-[11px] font-medium text-[var(--text-secondary)]"
+            >
+              {field.label}
+            </label>
+            <input
+              id={fieldId}
+              type="text"
+              value={String(rawValue)}
+              onChange={(event) =>
+                updateClipProp(clip.id, field.key, event.target.value)
+              }
+              className="w-[132px] shrink-0 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] text-[var(--text-primary)] outline-none transition-colors focus:border-[var(--accent-amber)]"
+            />
+          </div>
+        );
+
+      case "color":
+        return (
+          <div key={field.key} className="flex items-center gap-2">
+            <label
+              htmlFor={fieldId}
+              className="min-w-0 flex-1 truncate text-[11px] font-medium text-[var(--text-secondary)]"
+            >
+              {field.label}
+            </label>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <span className="font-mono text-[9px] uppercase text-[var(--text-muted)]">
+                {String(rawValue)}
+              </span>
+              <input
+                id={fieldId}
+                type="color"
+                value={normalizeHexColor(String(rawValue))}
+                onChange={(event) =>
+                  updateClipProp(clip.id, field.key, event.target.value)
+                }
+                className="h-6 w-8 cursor-pointer rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5 outline-none focus:border-[var(--accent-amber)]"
+              />
+            </div>
+          </div>
+        );
+
+      case "number": {
+        const onChange = (next: number) =>
+          updateClipProp(clip.id, field.key, next);
+        const options = {
+          min: field.min,
+          max: field.max,
+          step: field.step ?? 1,
+          precision: decimalsForStep(field.step),
+        };
+        if (field.keyframable) {
+          return renderScrubWithKeyframes(
+            `prop.${field.key}` as KeyframableProperty,
+            field.label,
+            safeNumber,
+            onChange,
+            options
+          );
+        }
+        return (
+          <div key={field.key}>
+            <ScrubNumberInput
+              label={field.label}
+              value={safeNumber}
+              onChange={onChange}
+              {...options}
+            />
+          </div>
+        );
+      }
+
+      case "boolean":
+        return (
+          <label
+            key={field.key}
+            htmlFor={fieldId}
+            className="flex cursor-pointer items-center justify-between gap-2 text-[11px] font-medium text-[var(--text-secondary)]"
+          >
+            <span className="min-w-0 truncate">{field.label}</span>
+            <input
+              id={fieldId}
+              type="checkbox"
+              checked={Boolean(rawValue)}
+              onChange={(event) =>
+                updateClipProp(clip.id, field.key, event.target.checked)
+              }
+              className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-[var(--accent-amber)]"
+            />
+          </label>
+        );
+
+      case "select": {
+        const options = Array.isArray(field.options)
+          ? [...field.options]
+          : [];
+        const currentText = String(rawValue);
+        if (!options.includes(currentText)) options.unshift(currentText);
+        return (
+          <div key={field.key} className="flex items-center gap-2">
+            <label
+              htmlFor={fieldId}
+              className="min-w-0 flex-1 truncate text-[11px] font-medium text-[var(--text-secondary)]"
+            >
+              {field.label}
+            </label>
+            <select
+              id={fieldId}
+              value={currentText}
+              onChange={(event) =>
+                updateClipProp(clip.id, field.key, event.target.value)
+              }
+              className="w-[132px] shrink-0 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-1 text-[11px] text-[var(--text-primary)] outline-none focus:border-[var(--accent-amber)]"
+            >
+              {options.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+          </div>
+        );
+      }
+
+      default:
+        return null;
+    }
+  };
+
+  const maxDuration =
+    typeof clip.sourceDuration === "number" &&
+    Number.isFinite(clip.sourceDuration)
+      ? Math.max(MIN_DURATION, clip.sourceDuration - clip.sourceIn)
+      : undefined;
+
+  return (
+    <aside
+      aria-label="Properties inspector"
+      className={[
+        "flex h-full min-h-0 flex-col bg-[var(--bg-panel)] text-[var(--text-primary)]",
+        className ?? "",
+      ].join(" ")}
+    >
+      <header className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] px-3 py-2.5">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <SlidersHorizontal
+              size={13}
+              className="text-[var(--accent-amber)]"
+            />
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--text-secondary)]">
+              Inspector
+            </h2>
+          </div>
+          <p className="mt-0.5 truncate text-xs font-medium text-[var(--text-primary)]">
+            {clip.name}
+          </p>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+            {clip.kind.replace(/_/g, " ")}
+          </span>
+          <span className="font-mono text-[10px] tabular-nums text-[var(--text-muted)]">
+            {localTime.toFixed(2)}s
+          </span>
+        </div>
+      </header>
+
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3">
+        <Section title="Transform">
+          {renderScrubWithKeyframes(
+            "x",
+            "X",
+            clip.transform.x,
+            (next) => updateTransform("x", next),
+            { step: 1, precision: 0, suffix: "px" }
+          )}
+          {renderScrubWithKeyframes(
+            "y",
+            "Y",
+            clip.transform.y,
+            (next) => updateTransform("y", next),
+            { step: 1, precision: 0, suffix: "px" }
+          )}
+          {renderScrubWithKeyframes(
+            "scale",
+            "Scale",
+            clip.transform.scale,
+            (next) => updateTransform("scale", next),
+            { min: 0, step: 0.01, precision: 2 }
+          )}
+          {renderScrubWithKeyframes(
+            "rotation",
+            "Rotation",
+            clip.transform.rotation,
+            (next) => updateTransform("rotation", next),
+            { step: 1, precision: 0, suffix: "°" }
+          )}
+          {renderScrubWithKeyframes(
+            "opacity",
+            "Opacity",
+            clip.transform.opacity,
+            (next) => updateTransform("opacity", next),
+            { min: 0, max: 1, step: 0.01, precision: 2 }
+          )}
+        </Section>
+
+        <Section title="Timing">
+          {renderPlainScrub(
+            "timelineStart",
+            "Start",
+            clip.timelineStart,
+            (next) => moveClip(clip.id, Math.max(0, next)),
+            { min: 0, step: 0.05, precision: 2, suffix: "s" }
+          )}
+          {renderPlainScrub(
+            "duration",
+            "Duration",
+            clip.duration,
+            (next) =>
+              updateClip(clip.id, {
+                duration: clamp(
+                  next,
+                  MIN_DURATION,
+                  maxDuration ?? Number.POSITIVE_INFINITY
+                ),
+              }),
+            {
+              min: MIN_DURATION,
+              max: maxDuration,
+              step: 0.05,
+              precision: 2,
+              suffix: "s",
+            }
+          )}
+          {renderPlainScrub(
+            "sourceIn",
+            "Source In",
+            clip.sourceIn,
+            (next) => updateClip(clip.id, { sourceIn: Math.max(0, next) }),
+            { min: 0, step: 0.05, precision: 2, suffix: "s" }
+          )}
+        </Section>
+
+        {showAudio ? (
+          <Section title="Audio">
+            {renderScrubWithKeyframes(
+              "volume",
+              "Volume",
+              clipVolume,
+              (next) =>
+                updateClip(clip.id, {
+                  volume: clamp(next, 0, 1),
+                }),
+              { min: 0, max: 1, step: 0.01, precision: 2 }
+            )}
+            {renderPlainScrub(
+              "fadeIn",
+              "Fade In",
+              clip.fadeIn ?? 0,
+              (next) =>
+                updateClip(clip.id, {
+                  fadeIn: clamp(next, 0, clip.duration),
+                }),
+              {
+                min: 0,
+                max: clip.duration,
+                step: 0.05,
+                precision: 2,
+                suffix: "s",
+              }
+            )}
+            {renderPlainScrub(
+              "fadeOut",
+              "Fade Out",
+              clip.fadeOut ?? 0,
+              (next) =>
+                updateClip(clip.id, {
+                  fadeOut: clamp(next, 0, clip.duration),
+                }),
+              {
+                min: 0,
+                max: clip.duration,
+                step: 0.05,
+                precision: 2,
+                suffix: "s",
+              }
+            )}
+            <label
+              htmlFor={domId("mute", clip.id)}
+              className="flex cursor-pointer items-center justify-between gap-2 pt-0.5 text-[11px] font-medium text-[var(--text-secondary)]"
+            >
+              <span>Mute</span>
+              <input
+                id={domId("mute", clip.id)}
+                type="checkbox"
+                checked={Boolean(clip.muted)}
+                onChange={(event) =>
+                  updateClip(clip.id, { muted: event.target.checked })
+                }
+                className="h-3.5 w-3.5 cursor-pointer accent-[var(--accent-amber)]"
+              />
+            </label>
+          </Section>
+        ) : null}
+
+        {template && template.propSchema.length > 0 ? (
+          <Section title="Template Properties" hint={template.name}>
+            {template.propSchema.map((field) =>
+              renderTemplateField(field)
+            )}
+          </Section>
+        ) : null}
+      </div>
+    </aside>
+  );
+}
+
+export default PropertiesInspector;

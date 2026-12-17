@@ -20,11 +20,11 @@
 - [x] **Task 7:** Canvas2D Motion Graphics Sandbox & 6 Built-In Reusable Templates
 
 ### Wave 2 — Studio UI Panels (5 Parallel Agents)
-- [ ] **Task 8:** Left Panel — Live AI Terminal (`xterm.js`) & Motion Code Viewer
-- [ ] **Task 9:** Center Panel — Video Preview Compositor & Export Modal
-- [ ] **Task 10:** Right Panel — AI Chat & Reference Video Input
-- [ ] **Task 11:** Properties & Keyframes Inspector + Gemini TTS Speech Modal
-- [ ] **Task 12:** Bottom Panel — Multi-Track NLE Timeline (Motion GFX, B-Cut, A-Cut, Voice), Tools, Magnet & Keyframe Lane
+- [x] **Task 8:** Left Panel — Live AI Terminal (`xterm.js`) & Motion Code Viewer
+- [x] **Task 9:** Center Panel — Video Preview Compositor & Export Modal
+- [x] **Task 10:** Right Panel — AI Chat & Reference Video Input
+- [x] **Task 11:** Properties & Keyframes Inspector + Gemini TTS Speech Modal
+- [x] **Task 12:** Bottom Panel — Multi-Track NLE Timeline (Motion GFX, B-Cut, A-Cut, Voice), Tools, Magnet & Keyframe Lane
 
 ### Wave 3 — Integration & Verification Gate (Lead + Reviewer)
 - [ ] **Task 13:** Studio AppShell, Template Library Drawer, Keyboard Shortcuts, Demo Project & Full Build/Test Verification
@@ -276,9 +276,9 @@ Build the left workbench panel showing real-time AI work and CLI code generation
 - `MotionCodeViewer`: File picker for `motion/*.ts`, live compile status (`OK` / `Error`), editable code view, and **Save & Hot-Reload**.
 
 ### Steps
-- [ ] Write Vitest tests for tab switching, Stop/Clear IPC calls, and MotionCodeViewer compile status + save.
-- [ ] Implement `LiveTerminal.tsx`, `MotionCodeViewer.tsx`, and `LeftWorkbenchPanel.tsx`.
-- [ ] Run `npx vitest run src/components/terminal` and confirm 100% pass.
+- [x] Write Vitest tests for tab switching, Stop/Clear IPC calls, and MotionCodeViewer compile status + save.
+- [x] Implement `LiveTerminal.tsx`, `MotionCodeViewer.tsx`, and `LeftWorkbenchPanel.tsx`.
+- [x] Run `npx vitest run src/components/terminal` and confirm 100% pass.
 
 ---
 
@@ -301,9 +301,9 @@ Build the center video preview monitor compositing hardware-accelerated A-cut & 
 - `ExportModal`: Output path selector, offscreen Canvas2D overlay PNG pass for `motion_gfx`, FFmpeg `exportVideo` invocation, and live progress bar.
 
 ### Steps
-- [ ] Write Vitest tests for `formatTimecode`, transport actions, active clip resolution, and ExportModal progress/error states.
-- [ ] Implement `VideoStage.tsx`, `TransportBar.tsx`, `ExportModal.tsx`, and `PreviewPanel.tsx`.
-- [ ] Run `npx vitest run src/components/preview` and confirm 100% pass.
+- [x] Write Vitest tests for `formatTimecode`, transport actions, active clip resolution, and ExportModal progress/error states.
+- [x] Implement `VideoStage.tsx`, `TransportBar.tsx`, `ExportModal.tsx`, and `PreviewPanel.tsx`.
+- [x] Run `npx vitest run src/components/preview` and confirm 100% pass.
 
 ---
 
@@ -326,9 +326,9 @@ Build the right-panel AI Chat where users select their connected desktop AI tool
 - Context pills (`Playhead`, `Selected Clip`, `Templates`), starter prompt chips, streaming chat transcript with file-change badges, and **Stop** button.
 
 ### Steps
-- [ ] Write Vitest tests for provider switching, reference video attachment thumbnails, `agentSendPrompt` payload with context, and `agentStop`.
-- [ ] Implement `ReferenceVideoChip.tsx` and `AiChatPane.tsx`.
-- [ ] Run `npx vitest run src/components/chat` and confirm 100% pass.
+- [x] Write Vitest tests for provider switching, reference video attachment thumbnails, `agentSendPrompt` payload with context, and `agentStop`.
+- [x] Implement `ReferenceVideoChip.tsx` and `AiChatPane.tsx`.
+- [x] Run `npx vitest run src/components/chat` and confirm 100% pass.
 
 ---
 
@@ -351,9 +351,9 @@ Build the **Properties & Keyframes Inspector** (transform, timing, audio, and dy
 - `SpeechModal`: `gemini-3.8-flash-lite-tts` (default Free-Tier Friendly) & `gemini-3.8-flash-tts`, 8 prebuilt voices, script box + clickable vocal tag chips (`<short pause>`, `<laugh>`, `<sigh>`, `<gasp>`), style prompt, daily quota counter + API key setup, audio preview, `429` cooldown display, and **"Generate & Add to Voice Track"**.
 
 ### Steps
-- [ ] Write Vitest tests for keyframe `◆` toggle + dynamic template prop updates, and SpeechModal Voice-track insertion + `429` error preservation.
-- [ ] Implement `ScrubNumberInput.tsx`, `PropertiesInspector.tsx`, and `SpeechModal.tsx`.
-- [ ] Run `npx vitest run src/components/properties src/components/tts` and confirm 100% pass.
+- [x] Write Vitest tests for keyframe `◆` toggle + dynamic template prop updates, and SpeechModal Voice-track insertion + `429` error preservation.
+- [x] Implement `ScrubNumberInput.tsx`, `PropertiesInspector.tsx`, and `SpeechModal.tsx`.
+- [x] Run `npx vitest run src/components/properties src/components/tts` and confirm 100% pass.
 
 ---
 
@@ -377,9 +377,9 @@ Build the full multi-track NLE timeline at the bottom with **Motion GFX**, **B-C
 - Expandable inline `KeyframeLane` displaying draggable `◆` keyframe diamonds per property (click to select, drag to retime, double-click to add, `Del` to remove).
 
 ### Steps
-- [ ] Write Vitest tests for toolbar tool activation, razor-split clip action, delete clip action, zoom in/out, magnet toggle, and keyframe diamond lane interactions.
-- [ ] Implement `TimelineToolbar.tsx`, `TimeRuler.tsx`, `ClipBlock.tsx`, `KeyframeLane.tsx`, `TrackRow.tsx`, and `TimelinePanel.tsx`.
-- [ ] Run `npx vitest run src/components/timeline` and confirm 100% pass.
+- [x] Write Vitest tests for toolbar tool activation, razor-split clip action, delete clip action, zoom in/out, magnet toggle, and keyframe diamond lane interactions.
+- [x] Implement `TimelineToolbar.tsx`, `TimeRuler.tsx`, `ClipBlock.tsx`, `KeyframeLane.tsx`, `TrackRow.tsx`, and `TimelinePanel.tsx`.
+- [x] Run `npx vitest run src/components/timeline` and confirm 100% pass.
 
 ---
 
