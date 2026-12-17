@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { PreviewPanel } from "../PreviewPanel";
 import {
@@ -364,6 +365,42 @@ describe("VideoStage & PreviewPanel", () => {
         "Canvas N/A"
       );
     });
+  });
+
+  it("renders header zoom controls, canvas HUD and viewport tool rail", () => {
+    loadProject([makeClip({ duration: 5 })], { width: 1920, height: 1080, fps: 30 });
+    const onFocusTransformField = vi.fn();
+    render(<PreviewPanel onFocusTransformField={onFocusTransformField} />);
+
+    const zoomGroup = screen.getByRole("group", { name: "Preview zoom" });
+    expect(within(zoomGroup).getByRole("button", { name: "Fit" })).toBeInTheDocument();
+    expect(within(zoomGroup).getByRole("button", { name: "50%" })).toBeInTheDocument();
+    expect(within(zoomGroup).getByRole("button", { name: "100%" })).toBeInTheDocument();
+
+    const hud = screen.getByTestId("preview-diagnostics");
+    expect(hud).toHaveTextContent("1920×1080");
+    expect(hud).toHaveTextContent("30 fps");
+    expect(hud).toHaveTextContent(/active/);
+
+    const rail = screen.getByRole("toolbar", { name: "Viewport tools" });
+    fireEvent.click(within(rail).getByRole("button", { name: "Split" }));
+    expect(useEditorStore.getState().toolMode).toBe("split");
+    fireEvent.click(within(rail).getByRole("button", { name: "Select" }));
+    expect(useEditorStore.getState().toolMode).toBe("select");
+
+    fireEvent.click(within(rail).getByRole("button", { name: "Move" }));
+    expect(onFocusTransformField).toHaveBeenCalledWith("x");
+    fireEvent.click(within(rail).getByRole("button", { name: "Rotate" }));
+    expect(onFocusTransformField).toHaveBeenCalledWith("rotation");
+    fireEvent.click(within(rail).getByRole("button", { name: "Scale" }));
+    expect(onFocusTransformField).toHaveBeenCalledWith("scale");
+  });
+
+  it("omits the transport bar when hideTransport is set while keeping header zoom", () => {
+    loadProject();
+    render(<PreviewPanel hideTransport />);
+    expect(screen.queryByTestId("transport-bar")).not.toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Preview zoom" })).toBeInTheDocument();
   });
 
   it("toggles safe zones and locks aspect ratios", () => {

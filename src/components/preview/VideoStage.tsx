@@ -29,6 +29,8 @@ export interface VideoStageProps {
   aspectRatio?: AspectRatioOption;
   zoom?: ZoomMode;
   showSafeZones?: boolean;
+  /** Reports whether a 2D canvas context is available for the HUD. */
+  onCanvasAvailabilityChange?: (available: boolean) => void;
   className?: string;
 }
 
@@ -733,6 +735,7 @@ export function VideoStage({
   aspectRatio = "project",
   zoom = "fit",
   showSafeZones = false,
+  onCanvasAvailabilityChange,
   className,
 }: VideoStageProps) {
   const storeManifest = useEditorStore((state) => state.manifest);
@@ -767,8 +770,12 @@ export function VideoStage({
 
   const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
   const [canvasAvailable, setCanvasAvailable] = useState(true);
-  const [diagnostics, setDiagnostics] = useState<MotionDiagnostic[]>([]);
+  const [, setDiagnostics] = useState<MotionDiagnostic[]>([]);
   const lastDiagnosticsKeyRef = useRef("");
+
+  useEffect(() => {
+    onCanvasAvailabilityChange?.(canvasAvailable);
+  }, [canvasAvailable, onCanvasAvailabilityChange]);
   const [dragging, setDragging] = useState(false);
   const [mediaErrors, setMediaErrors] = useState<Record<string, boolean>>({});
 
@@ -778,10 +785,6 @@ export function VideoStage({
   );
   const effectiveWidth = dimensions.width;
   const effectiveHeight = dimensions.height;
-  const effectiveFps =
-    manifest && Number.isFinite(manifest.fps) && manifest.fps > 0
-      ? manifest.fps
-      : 30;
   const timelineDuration = useMemo(() => {
     if (manifest) return getTimelineDuration(manifest.clips);
     return Number.isFinite(storeDuration) && storeDuration > 0
@@ -1192,7 +1195,6 @@ export function VideoStage({
     };
   }, [containerSize, zoom, effectiveWidth, effectiveHeight]);
 
-  const motionErrors = diagnostics.filter((entry) => !entry.ok);
   const safeZoneAttr = showSafeZones ? "true" : "false";
 
   return (
@@ -1372,45 +1374,6 @@ export function VideoStage({
           onMouseUp={handleMouseUp}
         />
 
-        {/* Canvas diagnostics */}
-        <div
-          className="pointer-events-none absolute left-2 top-2 flex flex-wrap items-center gap-1.5 rounded-[var(--radius-sm)] border px-2 py-1 font-mono text-[11px] tabular-nums"
-          style={{
-            backgroundColor: "color-mix(in srgb, var(--bg-panel) 82%, transparent)",
-            borderColor: "var(--border-subtle)",
-            color: "var(--text-secondary)",
-          }}
-          data-testid="preview-diagnostics"
-        >
-          <span style={{ color: canvasAvailable ? "var(--track-motion)" : "var(--text-muted)" }}>
-            {canvasAvailable ? "Canvas 2D" : "Canvas N/A"}
-          </span>
-          <span>
-            {effectiveWidth}×{effectiveHeight}
-          </span>
-          <span>{effectiveFps} fps</span>
-          <span>{activeClips.length} active</span>
-          {diagnostics.length > 0 ? (
-            <span
-              title={diagnostics
-                .map((entry) =>
-                  entry.ok
-                    ? `${entry.clipName}: OK`
-                    : `${entry.clipName}: ${entry.error ?? "error"}`
-                )
-                .join("\n")}
-              style={{
-                color:
-                  motionErrors.length > 0
-                    ? "var(--accent-danger)"
-                    : "var(--accent-success)",
-              }}
-            >
-              motion {diagnostics.length - motionErrors.length}/
-              {diagnostics.length}
-            </span>
-          ) : null}
-        </div>
       </div>
     </div>
   );

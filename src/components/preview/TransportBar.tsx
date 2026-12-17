@@ -224,7 +224,7 @@ export function TransportBar({
           className="flex items-center overflow-hidden rounded-[var(--radius-sm)] border"
           style={{ borderColor: "var(--border-subtle)" }}
           role="group"
-          aria-label="Preview zoom"
+          aria-label="Transport zoom"
         >
           {(
             [
