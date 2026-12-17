@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -23,6 +23,36 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Resolve the agent working directory to an absolute path outside the source
+/// tree for relative project roots (such as the in-memory demo project).
+/// Writing `.ai-editor/CONTEXT.md` under a relative path would otherwise land
+/// inside `src-tauri/` and make `tauri dev` rebuild/restart on every prompt.
+pub fn resolve_project_workspace(project_root: &str) -> PathBuf {
+    let trimmed = project_root.trim();
+    let path = Path::new(trimmed);
+    if path.is_absolute() {
+        return path.to_path_buf();
+    }
+    let base = dirs::cache_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("cutcode-studio")
+        .join("workspaces");
+    resolve_relative_workspace(trimmed, &base)
+}
+
+fn resolve_relative_workspace(project_root: &str, base: &Path) -> PathBuf {
+    let mut safe = PathBuf::new();
+    for component in Path::new(project_root).components() {
+        if let Component::Normal(part) = component {
+            safe.push(part);
+        }
+    }
+    if safe.as_os_str().is_empty() {
+        safe.push("default-project");
+    }
+    base.join(safe)
 }
 
 fn now_timestamp() -> String {
@@ -1046,7 +1076,8 @@ where
 
     let binary = providers::resolve_binary(request.provider_id, request.custom_binary_path.as_deref())?;
 
-    let project_root = Path::new(&request.project_root);
+    let resolved_root = resolve_project_workspace(&request.project_root);
+    let project_root = resolved_root.as_path();
     context_builder::write_context_file(project_root, &request)?;
 
     let args = providers::build_prompt_args(request.provider_id, &request.prompt);
@@ -1292,6 +1323,35 @@ mod tests {
             perms.set_mode(0o755);
             std::fs::set_permissions(path, perms).unwrap();
         }
+    }
+
+    #[test]
+    fn relative_project_roots_resolve_to_runtime_workspace() {
+        let base = Path::new("/tmp/cutcode-runtime-workspaces");
+        assert_eq!(
+            resolve_relative_workspace("cutcode-studio-demo", base),
+            base.join("cutcode-studio-demo")
+        );
+        assert_eq!(
+            resolve_relative_workspace("../outside/demo", base),
+            base.join("outside").join("demo")
+        );
+        assert_eq!(
+            resolve_relative_workspace("", base),
+            base.join("default-project")
+        );
+
+        let resolved = resolve_project_workspace("cutcode-studio-demo");
+        assert!(resolved.is_absolute());
+        let repo_demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("cutcode-studio-demo");
+        assert!(!resolved.starts_with(repo_demo));
+    }
+
+    #[test]
+    fn absolute_project_roots_are_preserved() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().to_string_lossy().into_owned();
+        assert_eq!(resolve_project_workspace(&root), temp.path());
     }
 
     #[test]
