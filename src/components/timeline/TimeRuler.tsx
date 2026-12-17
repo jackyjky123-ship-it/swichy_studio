@@ -43,15 +43,34 @@ export interface TimeRulerProps {
   /** Total visible ruler span in seconds (ruler width = duration * zoom). */
   duration: number;
   currentTime: number;
+  /** Project frame rate used for the MM:SS+FF playhead pill. */
+  fps?: number;
   snapGuides?: number[];
   onSeek: (time: number) => void;
   className?: string;
+}
+
+/** Format a time as MM:SS+FF for the playhead timecode pill. */
+export function formatPlayheadPill(time: number, fps = 30): string {
+  const safeFps = Number.isFinite(fps) && fps > 0 ? fps : 30;
+  const safeTime = Number.isFinite(time) && time > 0 ? time : 0;
+  const totalFrames = Math.floor(safeTime * safeFps + 1e-6);
+  const framesPerSecond = Math.max(1, Math.round(safeFps));
+  const totalSeconds = Math.floor(totalFrames / framesPerSecond);
+  const frames = totalFrames % framesPerSecond;
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(
+    2,
+    "0"
+  )}+${String(frames).padStart(2, "0")}`;
 }
 
 export function TimeRuler({
   zoom,
   duration,
   currentTime,
+  fps = 30,
   snapGuides = [],
   onSeek,
   className,
@@ -61,6 +80,7 @@ export function TimeRuler({
   const safeDuration =
     Number.isFinite(duration) && duration > 0 ? duration : 0;
   const safeCurrentTime = Number.isFinite(currentTime) ? currentTime : 0;
+  const safeFps = Number.isFinite(fps) && fps > 0 ? fps : 30;
 
   const major = computeTickInterval(safeZoom);
   const minor = major / 5;
@@ -139,7 +159,7 @@ export function TimeRuler({
       }`}
       style={{
         height: TIME_RULER_HEIGHT,
-        backgroundColor: "var(--bg-surface)",
+        backgroundColor: "var(--bg-panel)",
         borderBottom: "1px solid var(--border-subtle)",
         cursor: "ew-resize",
       }}
@@ -205,9 +225,9 @@ export function TimeRuler({
         style={{
           left: safeCurrentTime * safeZoom,
           width: 1,
-          backgroundColor: "var(--accent-amber)",
+          backgroundColor: "var(--accent-blue)",
           boxShadow:
-            "0 0 6px color-mix(in srgb, var(--accent-amber) 60%, transparent)",
+            "0 0 6px color-mix(in srgb, var(--accent-blue) 60%, transparent)",
         }}
       />
 
@@ -220,11 +240,9 @@ export function TimeRuler({
         aria-valuenow={Number(safeCurrentTime.toFixed(3))}
         title="Drag playhead"
         data-testid="playhead-handle"
-        className="absolute top-0 z-20 flex cursor-ew-resize items-start justify-center focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-amber)]"
+        className="absolute top-0.5 z-20 flex cursor-ew-resize items-start justify-center focus:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-blue)]"
         style={{
           left: safeCurrentTime * safeZoom,
-          width: 13,
-          height: 16,
           transform: "translateX(-50%)",
         }}
         onMouseDown={handleHandleMouseDown}
@@ -232,15 +250,15 @@ export function TimeRuler({
       >
         <span
           aria-hidden="true"
+          className="whitespace-nowrap rounded-[3px] px-1.5 font-mono text-[10px] leading-4 tabular-nums text-white shadow"
           style={{
-            width: 11,
-            height: 15,
-            backgroundColor: "var(--accent-amber)",
-            clipPath:
-              "polygon(0 0, 100% 0, 100% 62%, 50% 100%, 0 62%)",
-            boxShadow: "0 0 8px rgba(245, 158, 11, 0.55)",
+            backgroundColor: "var(--accent-blue)",
+            boxShadow:
+              "0 0 8px color-mix(in srgb, var(--accent-blue) 55%, transparent)",
           }}
-        />
+        >
+          {formatPlayheadPill(safeCurrentTime, safeFps)}
+        </span>
       </div>
     </div>
   );

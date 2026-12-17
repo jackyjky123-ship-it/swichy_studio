@@ -31,6 +31,13 @@ export const TRACK_COLOR_VAR: Record<TrackKind, string> = {
   voice: "var(--track-voice)",
 };
 
+export const TRACK_FILL_VAR: Record<TrackKind, string> = {
+  motion_gfx: "var(--track-motion-fill)",
+  b_cut: "var(--track-bcut-fill)",
+  a_cut: "var(--track-acut-fill)",
+  voice: "var(--track-voice-fill)",
+};
+
 const KIND_ICONS = {
   motion_gfx: Sparkles,
   b_cut: Film,
@@ -147,6 +154,7 @@ export function ClipBlock({
 
   const safeZoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 60;
   const color = TRACK_COLOR_VAR[clip.kind] ?? "var(--track-bcut)";
+  const fillColor = TRACK_FILL_VAR[clip.kind] ?? "var(--track-bcut-fill)";
   const KindIcon = KIND_ICONS[clip.kind] ?? Film;
   const keyframedProperties = getKeyframedProperties(clip);
   const hasKeyframes = keyframedProperties.length > 0;
@@ -340,21 +348,26 @@ export function ClipBlock({
       onClick={handleClick}
     >
       <div
-        className="relative flex flex-col justify-center overflow-hidden rounded-md border pl-3 pr-1.5"
+        className="relative flex flex-col justify-center overflow-hidden rounded-[4px] border pl-3 pr-1.5"
         style={{
           height: CLIP_HEIGHT,
-          backgroundColor: `color-mix(in srgb, ${color} 20%, var(--bg-elevated))`,
-          borderColor: selected ? "var(--accent-amber)" : color,
-          borderWidth: selected ? 2 : 1.5,
+          backgroundColor: fillColor,
+          borderColor: selected
+            ? "var(--accent-amber)"
+            : `color-mix(in srgb, ${fillColor} 55%, transparent)`,
+          borderWidth: selected ? 1.5 : 1,
+          borderStyle: "solid",
           boxShadow: selected
             ? "0 0 0 1px color-mix(in srgb, var(--accent-amber) 45%, transparent), 0 0 14px color-mix(in srgb, var(--accent-amber) 32%, transparent)"
-            : "0 1px 2px rgba(0, 0, 0, 0.35)",
+            : "inset 0 1px 0 color-mix(in srgb, white 8%, transparent)",
         }}
       >
         <span
           aria-hidden="true"
           className="absolute bottom-0 left-0 top-0 w-1"
-          style={{ backgroundColor: color }}
+          style={{
+            backgroundColor: `color-mix(in srgb, white 28%, transparent)`,
+          }}
         />
 
         {clip.kind === "voice" && (
@@ -368,9 +381,8 @@ export function ClipBlock({
             style={{ color }}
           />
           <span
-            className="truncate text-xs font-semibold leading-tight"
+            className="truncate text-xs font-semibold leading-tight text-white"
             style={{
-              color: "var(--text-primary)",
               textDecoration: effectivelyMuted ? "line-through" : undefined,
             }}
           >
@@ -425,12 +437,9 @@ export function ClipBlock({
 
         <div
           className="relative z-10 mt-0.5 flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap text-[11px] leading-tight"
-          style={{ color: "var(--text-secondary)" }}
+          style={{ color: "color-mix(in srgb, white 72%, transparent)" }}
         >
-          <span
-            className="shrink-0 font-semibold"
-            style={{ color }}
-          >
+          <span className="shrink-0 font-semibold">
             {KIND_LABELS[clip.kind]}
           </span>
           <span className="shrink-0">

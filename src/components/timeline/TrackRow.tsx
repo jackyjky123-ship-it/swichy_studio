@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import {
-  Eye,
-  EyeOff,
+  Check,
   Lock,
   LockOpen,
   Volume2,
@@ -12,13 +11,12 @@ import type { Clip, ToolMode, Track } from "../../types/project";
 import {
   CLIP_HEIGHT,
   ClipBlock,
-  TRACK_COLOR_VAR,
   TRACK_LANE_PADDING,
 } from "./ClipBlock";
 import { getKeyframeLaneHeight } from "./KeyframeLane";
 import { computeTickInterval } from "./TimeRuler";
 
-export const TRACK_HEADER_WIDTH = 148;
+export const TRACK_HEADER_WIDTH = 116;
 
 type TrackFlag = "muted" | "hidden" | "locked";
 
@@ -57,13 +55,12 @@ function FlagButton({
       title={label}
       aria-pressed={pressed}
       onClick={onClick}
-      className="flex h-[22px] w-[22px] items-center justify-center rounded-[var(--radius-sm)] border text-[11px] transition-colors hover:bg-[var(--bg-elevated)] focus:outline-none"
+      className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[3px] transition-colors hover:bg-[var(--bg-elevated)] focus:outline-none"
       style={{
         color: pressed ? activeColor : "var(--text-muted)",
         backgroundColor: pressed
           ? `color-mix(in srgb, ${activeColor} 16%, transparent)`
           : "transparent",
-        borderColor: pressed ? activeColor : "var(--border-subtle)",
       }}
     >
       {icon}
@@ -73,6 +70,7 @@ function FlagButton({
 
 export interface TrackRowProps {
   track: Track;
+  channelNumber?: number;
   clips: Clip[];
   allClips: Clip[];
   zoom: number;
@@ -88,6 +86,7 @@ export interface TrackRowProps {
 
 export function TrackRow({
   track,
+  channelNumber,
   clips,
   allClips,
   zoom,
@@ -103,7 +102,6 @@ export function TrackRow({
   const withHistory = useEditorStore((s) => s.withHistory);
   const clearSelection = useEditorStore((s) => s.clearSelection);
 
-  const color = TRACK_COLOR_VAR[track.kind] ?? "var(--track-bcut)";
   const safeZoom = Number.isFinite(zoom) && zoom > 0 ? zoom : 60;
 
   const handleToggleFlag = (flag: TrackFlag) => {
@@ -133,7 +131,7 @@ export function TrackRow({
       style={{ width: TRACK_HEADER_WIDTH + timelineWidth }}
     >
       <div
-        className="sticky left-0 z-30 flex shrink-0 flex-col justify-center gap-1 border-r px-2.5"
+        className="sticky left-0 z-30 flex shrink-0 items-center gap-1 border-r px-1.5"
         style={{
           width: TRACK_HEADER_WIDTH,
           backgroundColor: track.hidden ? "var(--bg-canvas)" : "var(--bg-panel)",
@@ -141,57 +139,71 @@ export function TrackRow({
           borderBottom: "1px solid var(--border-subtle)",
         }}
       >
-        <div className="flex min-w-0 items-center gap-1.5">
-          <span
-            aria-hidden="true"
-            className="h-3 w-1 shrink-0 rounded-full"
+        <span
+          data-testid={`track-channel-${track.kind}`}
+          className="w-3.5 shrink-0 text-center font-mono text-[10px] tabular-nums text-[var(--text-muted)]"
+          aria-hidden="true"
+        >
+          {channelNumber ?? ""}
+        </span>
+        <span
+          className="min-w-0 flex-1 truncate text-[11px] font-medium"
+          title={track.name}
+          style={{
+            color: track.hidden
+              ? "var(--text-muted)"
+              : "var(--text-primary)",
+          }}
+        >
+          {track.name}
+        </span>
+        <div className="flex shrink-0 items-center gap-0.5">
+          <button
+            type="button"
+            aria-label={`Hide ${track.name}`}
+            title={track.hidden ? `Show ${track.name}` : `Hide ${track.name}`}
+            aria-pressed={track.hidden}
+            onClick={() => handleToggleFlag("hidden")}
+            className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[3px] border transition-colors focus:outline-none"
             style={{
-              backgroundColor: color,
-              opacity: track.hidden ? 0.4 : 1,
-            }}
-          />
-          <span
-            className="truncate text-xs font-semibold"
-            style={{
-              color: track.hidden
-                ? "var(--text-muted)"
-                : "var(--text-primary)",
+              borderColor: track.hidden
+                ? "var(--border-subtle)"
+                : "var(--accent-blue)",
+              backgroundColor: track.hidden
+                ? "transparent"
+                : "var(--accent-blue)",
+              color: "white",
             }}
           >
-            {track.name}
-          </span>
-        </div>
-        <div className="flex items-center gap-1">
-          <FlagButton
-            label={`Mute ${track.name}`}
-            pressed={track.muted}
-            activeColor="var(--accent-danger)"
-            icon={
-              track.muted ? <VolumeX size={11} /> : <Volume2 size={11} />
-            }
-            onClick={() => handleToggleFlag("muted")}
-          />
-          <FlagButton
-            label={`Hide ${track.name}`}
-            pressed={track.hidden}
-            activeColor="var(--accent-amber)"
-            icon={
-              track.hidden ? <EyeOff size={11} /> : <Eye size={11} />
-            }
-            onClick={() => handleToggleFlag("hidden")}
-          />
+            {track.hidden ? null : (
+              <Check size={10} strokeWidth={3} aria-hidden="true" />
+            )}
+          </button>
           <FlagButton
             label={`Lock ${track.name}`}
             pressed={track.locked}
             activeColor="var(--accent-amber)"
             icon={
               track.locked ? (
-                <Lock size={11} />
+                <Lock size={10} aria-hidden="true" />
               ) : (
-                <LockOpen size={11} />
+                <LockOpen size={10} aria-hidden="true" />
               )
             }
             onClick={() => handleToggleFlag("locked")}
+          />
+          <FlagButton
+            label={`Mute ${track.name}`}
+            pressed={track.muted}
+            activeColor="var(--accent-danger)"
+            icon={
+              track.muted ? (
+                <VolumeX size={10} aria-hidden="true" />
+              ) : (
+                <Volume2 size={10} aria-hidden="true" />
+              )
+            }
+            onClick={() => handleToggleFlag("muted")}
           />
         </div>
       </div>

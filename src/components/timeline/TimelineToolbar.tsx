@@ -1,87 +1,25 @@
-import type { ReactNode } from "react";
 import {
   AudioLines,
-  ClipboardPaste,
-  Diamond,
+  Film,
+  LayoutTemplate,
   Magnet,
-  Maximize2,
-  MousePointer2,
-  Scissors,
-  Slice,
-  Trash2,
-  ZoomIn,
-  ZoomOut,
 } from "lucide-react";
+import { useEditorStore } from "../../store/useEditorStore";
 import {
-  MAX_ZOOM,
-  MIN_ZOOM,
-  useEditorStore,
-} from "../../store/useEditorStore";
+  MenuDropdown,
+  type MenuDropdownItem,
+} from "../layout/MenuDropdown";
 
 export interface TimelineToolbarProps {
   onOpenSpeech?: () => void;
+  onOpenTemplates?: () => void;
   viewportWidth?: number;
   className?: string;
 }
 
-interface ToolbarButtonProps {
-  label: string;
-  shortcut?: string;
-  icon: ReactNode;
-  active?: boolean;
-  pressed?: boolean;
-  onClick: () => void;
-  className?: string;
-  children?: ReactNode;
-}
-
-function ToolbarButton({
-  label,
-  shortcut,
-  icon,
-  active = false,
-  pressed,
-  onClick,
-  className,
-  children,
-}: ToolbarButtonProps) {
-  const title = shortcut ? `${label} (${shortcut})` : label;
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={title}
-      aria-pressed={pressed}
-      onClick={onClick}
-      className={`inline-flex h-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] border text-xs font-medium transition-colors hover:bg-[var(--bg-elevated)] focus:outline-none ${
-        children ? "gap-1.5 px-2" : "w-7"
-      } ${className ?? ""}`}
-      style={{
-        color: active ? "var(--accent-amber)" : "var(--text-secondary)",
-        backgroundColor: active
-          ? "color-mix(in srgb, var(--accent-amber) 16%, transparent)"
-          : "transparent",
-        borderColor: active ? "var(--accent-amber)" : "var(--border-subtle)",
-      }}
-    >
-      {icon}
-      {children}
-    </button>
-  );
-}
-
-function Divider() {
-  return (
-    <div
-      aria-hidden="true"
-      className="mx-1 h-5 w-px shrink-0"
-      style={{ backgroundColor: "var(--border-subtle)" }}
-    />
-  );
-}
-
 export function TimelineToolbar({
   onOpenSpeech,
+  onOpenTemplates,
   viewportWidth = 1000,
   className,
 }: TimelineToolbarProps) {
@@ -91,14 +29,109 @@ export function TimelineToolbar({
   const toggleMagnet = useEditorStore((s) => s.toggleMagnet);
   const showKeyframes = useEditorStore((s) => s.showKeyframes);
   const toggleKeyframes = useEditorStore((s) => s.toggleKeyframes);
-  const zoom = useEditorStore((s) => s.zoom);
-  const setZoom = useEditorStore((s) => s.setZoom);
   const zoomIn = useEditorStore((s) => s.zoomIn);
   const zoomOut = useEditorStore((s) => s.zoomOut);
   const zoomFit = useEditorStore((s) => s.zoomFit);
+  const clearSelection = useEditorStore((s) => s.clearSelection);
   const cutSelected = useEditorStore((s) => s.cutSelected);
   const pasteClipboard = useEditorStore((s) => s.pasteClipboard);
   const deleteSelected = useEditorStore((s) => s.deleteSelected);
+
+  const viewItems: MenuDropdownItem[] = [
+    {
+      kind: "action",
+      label: "Zoom In",
+      shortcut: "+",
+      onSelect: () => zoomIn(),
+    },
+    {
+      kind: "action",
+      label: "Zoom Out",
+      shortcut: "-",
+      onSelect: () => zoomOut(),
+    },
+    {
+      kind: "action",
+      label: "Fit Timeline",
+      shortcut: "Shift+Z",
+      onSelect: () => zoomFit(viewportWidth),
+    },
+    { kind: "separator" },
+    {
+      kind: "action",
+      label: "Show Keyframes",
+      shortcut: "K",
+      checked: showKeyframes,
+      onSelect: () => toggleKeyframes(),
+    },
+  ];
+
+  const selectItems: MenuDropdownItem[] = [
+    {
+      kind: "action",
+      label: "Clear Selection",
+      onSelect: () => clearSelection(),
+    },
+    {
+      kind: "action",
+      label: "Delete Selected",
+      shortcut: "Del",
+      onSelect: () => deleteSelected(),
+    },
+  ];
+
+  const addItems: MenuDropdownItem[] = [
+    {
+      kind: "action",
+      label: "Generate Speech (TTS)…",
+      ariaLabel: "Generate Speech (TTS)",
+      disabled: !onOpenSpeech,
+      onSelect: () => onOpenSpeech?.(),
+    },
+    {
+      kind: "action",
+      label: "Insert Template…",
+      ariaLabel: "Insert Template",
+      disabled: !onOpenTemplates,
+      onSelect: () => onOpenTemplates?.(),
+    },
+  ];
+
+  const stripItems: MenuDropdownItem[] = [
+    {
+      kind: "action",
+      label: "Move Tool",
+      shortcut: "V",
+      checked: toolMode === "select",
+      onSelect: () => setToolMode("select"),
+    },
+    {
+      kind: "action",
+      label: "Split Tool",
+      shortcut: "C",
+      checked: toolMode === "split",
+      onSelect: () => setToolMode("split"),
+    },
+    { kind: "separator" },
+    {
+      kind: "action",
+      label: "Cut",
+      shortcut: "Ctrl+X",
+      onSelect: () => cutSelected(),
+    },
+    {
+      kind: "action",
+      label: "Paste",
+      shortcut: "Ctrl+V",
+      onSelect: () => pasteClipboard(),
+    },
+    {
+      kind: "action",
+      label: "Delete",
+      shortcut: "Del",
+      onSelect: () => deleteSelected(),
+    },
+  ];
 
   return (
     <div
@@ -110,126 +143,103 @@ export function TimelineToolbar({
       }`}
       style={{
         height: "var(--panel-header-h)",
-        backgroundColor: "var(--bg-panel)",
+        backgroundColor: "var(--bg-surface)",
         borderColor: "var(--border-subtle)",
       }}
     >
-      <ToolbarButton
-        label="Move"
-        shortcut="V"
-        icon={<MousePointer2 size={14} />}
-        active={toolMode === "select"}
-        pressed={toolMode === "select"}
-        onClick={() => setToolMode("select")}
-      />
-      <ToolbarButton
-        label="Split"
-        shortcut="C"
-        icon={<Scissors size={14} />}
-        active={toolMode === "split"}
-        pressed={toolMode === "split"}
-        onClick={() => setToolMode("split")}
-      />
-
-      <Divider />
-
-      <ToolbarButton
-        label="Cut"
-        shortcut="Ctrl+X"
-        icon={<Slice size={14} />}
-        onClick={cutSelected}
-      />
-      <ToolbarButton
-        label="Paste"
-        shortcut="Ctrl+V"
-        icon={<ClipboardPaste size={14} />}
-        onClick={pasteClipboard}
-      />
-      <ToolbarButton
-        label="Delete"
-        shortcut="Del"
-        icon={<Trash2 size={14} />}
-        onClick={deleteSelected}
-      />
-
-      <Divider />
-
-      <ToolbarButton
-        label="Magnet"
-        shortcut="N"
-        icon={<Magnet size={14} />}
-        active={magnetEnabled}
-        pressed={magnetEnabled}
-        onClick={() => toggleMagnet()}
-      />
-      <ToolbarButton
-        label="Keyframes"
-        shortcut="K"
-        icon={<Diamond size={14} />}
-        active={showKeyframes}
-        pressed={showKeyframes}
-        onClick={() => toggleKeyframes()}
-      />
-
-      <Divider />
-
-      <ToolbarButton
-        label="Zoom Out"
-        shortcut="-"
-        icon={<ZoomOut size={14} />}
-        onClick={zoomOut}
-      />
-      <input
-        type="range"
-        aria-label="Zoom"
-        title={`Timeline zoom: ${Math.round(zoom)} px/s`}
-        min={MIN_ZOOM}
-        max={MAX_ZOOM}
-        step={1}
-        value={Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))}
-        onChange={(e) => setZoom(Number(e.target.value))}
-        className="h-1.5 w-20 cursor-pointer accent-[var(--accent-amber)] sm:w-28"
-        style={{ accentColor: "var(--accent-amber)" }}
-      />
       <span
-        className="w-8 shrink-0 text-right font-mono text-[11px] tabular-nums"
-        style={{ color: "var(--text-muted)" }}
-        aria-hidden="true"
+        className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-[4px] px-1 text-xs font-semibold"
+        style={{ color: "var(--text-primary)" }}
       >
-        {Math.round(zoom)}
+        <Film
+          className="h-3.5 w-3.5"
+          aria-hidden="true"
+          style={{ color: "var(--accent-blue)" }}
+        />
+        Sequencer
       </span>
-      <ToolbarButton
-        label="Zoom In"
-        shortcut="+"
-        icon={<ZoomIn size={14} />}
-        onClick={zoomIn}
-      />
-      <ToolbarButton
-        label="Fit"
-        shortcut="Shift+Z"
-        icon={<Maximize2 size={14} />}
-        onClick={() => zoomFit(viewportWidth)}
-      />
 
-      <div className="ml-auto flex shrink-0 items-center pl-2">
+      <nav aria-label="Sequencer menus" className="flex items-center gap-0.5">
+        <MenuDropdown label="View" items={viewItems} />
+        <MenuDropdown label="Select" items={selectItems} />
+        <MenuDropdown label="Add" items={addItems} />
+        <MenuDropdown label="Strip" items={stripItems} />
+      </nav>
+
+      <div className="ml-auto flex shrink-0 items-center gap-1.5 pl-2">
+        <button
+          type="button"
+          aria-label="Templates"
+          title="Templates"
+          onClick={() => onOpenTemplates?.()}
+          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus:outline-none"
+        >
+          <LayoutTemplate size={13} aria-hidden="true" />
+        </button>
+
         <button
           type="button"
           aria-label="Speech"
           title="Speech (TTS)"
           data-testid="toolbar-speech"
           onClick={() => onOpenSpeech?.()}
-          className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[var(--radius-sm)] border px-2.5 text-xs font-semibold transition-colors hover:bg-[var(--bg-elevated)] focus:outline-none"
+          className="inline-flex h-6 shrink-0 items-center gap-1 rounded-[4px] border px-2 text-[11px] font-medium transition-colors hover:bg-[var(--bg-elevated)] focus:outline-none"
           style={{
             color: "var(--track-voice)",
             borderColor:
               "color-mix(in srgb, var(--track-voice) 55%, var(--border-subtle))",
             backgroundColor:
-              "color-mix(in srgb, var(--track-voice) 12%, transparent)",
+              "color-mix(in srgb, var(--track-voice) 14%, transparent)",
           }}
         >
-          <AudioLines size={14} />
+          <AudioLines size={13} aria-hidden="true" />
           Speech
         </button>
+
+        <button
+          type="button"
+          aria-label="Magnet"
+          title="Snap (N)"
+          aria-pressed={magnetEnabled}
+          onClick={() => toggleMagnet()}
+          className={[
+            "inline-flex h-6 shrink-0 items-center gap-1 rounded-[4px] px-2 text-[11px] font-medium transition-colors focus:outline-none",
+            magnetEnabled
+              ? "bg-[var(--accent-blue)] text-white"
+              : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
+          ].join(" ")}
+        >
+          <Magnet size={13} aria-hidden="true" />
+          Snap
+        </button>
+
+        <div
+          className="flex h-6 shrink-0 items-center overflow-hidden rounded-[4px] border"
+          style={{
+            borderColor: "var(--border-subtle)",
+            backgroundColor: "var(--bg-panel)",
+          }}
+        >
+          <button
+            type="button"
+            aria-label="Zoom Out"
+            title="Zoom Out (-)"
+            onClick={() => zoomOut()}
+            className="flex h-full w-6 items-center justify-center text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus:outline-none"
+          >
+            −
+          </button>
+          <button
+            type="button"
+            aria-label="Zoom In"
+            title="Zoom In (+)"
+            onClick={() => zoomIn()}
+            className="flex h-full w-6 items-center justify-center border-l text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] focus:outline-none"
+            style={{ borderColor: "var(--border-subtle)" }}
+          >
+            +
+          </button>
+        </div>
       </div>
     </div>
   );

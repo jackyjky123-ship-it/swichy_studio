@@ -85,6 +85,11 @@ function loadProject(clips: Clip[] = []): ProjectManifest {
   return manifest;
 }
 
+function clickMenu(menuLabel: string, itemName: string | RegExp) {
+  fireEvent.click(screen.getByRole("button", { name: menuLabel }));
+  fireEvent.click(screen.getByRole("menuitem", { name: itemName }));
+}
+
 function clickClipInSelectMode(
   clipEl: HTMLElement,
   init: MouseEventInit = {}
@@ -117,8 +122,53 @@ describe("TimelinePanel", () => {
     expect(screen.getByText("Voice")).toBeInTheDocument();
   });
 
+  it("renders Sequencer menus, Speech/Snap pills, blue playhead pill, and numbered track headers", () => {
+    loadProject([
+      makeClip({
+        id: "clip-1",
+        trackId: "track-bcut",
+        kind: "b_cut",
+        duration: 4,
+      }),
+    ]);
+    render(<TimelinePanel />);
+
+    expect(screen.getByText("Sequencer")).toBeInTheDocument();
+    for (const label of ["View", "Select", "Add", "Strip"]) {
+      expect(screen.getByRole("button", { name: label })).toBeInTheDocument();
+    }
+    expect(screen.getByTestId("toolbar-speech")).toHaveTextContent("Speech");
+    expect(screen.getByRole("button", { name: "Magnet" })).toHaveTextContent(
+      "Snap"
+    );
+
+    const handle = screen.getByTestId("playhead-handle");
+    expect(handle).toHaveTextContent("00:00+00");
+    act(() => {
+      useEditorStore.getState().setCurrentTime(1.5);
+    });
+    expect(handle).toHaveTextContent("00:01+15");
+
+    expect(screen.getByTestId("track-channel-motion_gfx")).toHaveTextContent("4");
+    expect(screen.getByTestId("track-channel-b_cut")).toHaveTextContent("3");
+    expect(screen.getByTestId("track-channel-a_cut")).toHaveTextContent("2");
+    expect(screen.getByTestId("track-channel-voice")).toHaveTextContent("1");
+
+    const bCutRow = screen.getByTestId("track-row-b_cut");
+    expect(
+      within(bCutRow).getByRole("button", { name: "Hide B-Cut" })
+    ).toBeInTheDocument();
+    expect(
+      within(bCutRow).getByRole("button", { name: "Lock B-Cut" })
+    ).toBeInTheDocument();
+    expect(
+      within(bCutRow).getByRole("button", { name: "Mute B-Cut" })
+    ).toBeInTheDocument();
+  });
+
   it("activates Move/Split tools, toggles magnet and keyframes, and controls zoom + speech", () => {
     const onOpenSpeech = vi.fn();
+    const onOpenTemplates = vi.fn();
     loadProject([
       makeClip({
         id: "clip-1",
@@ -128,19 +178,17 @@ describe("TimelinePanel", () => {
         duration: 6,
       }),
     ]);
-    render(<TimelinePanel onOpenSpeech={onOpenSpeech} />);
+    render(
+      <TimelinePanel
+        onOpenSpeech={onOpenSpeech}
+        onOpenTemplates={onOpenTemplates}
+      />
+    );
 
-    const moveBtn = screen.getByRole("button", { name: "Move" });
-    const splitBtn = screen.getByRole("button", { name: "Split" });
-    expect(moveBtn).toHaveAttribute("aria-pressed", "true");
-    expect(splitBtn).toHaveAttribute("aria-pressed", "false");
-
-    fireEvent.click(splitBtn);
+    clickMenu("Strip", "Split Tool");
     expect(useEditorStore.getState().toolMode).toBe("split");
-    expect(splitBtn).toHaveAttribute("aria-pressed", "true");
-    expect(moveBtn).toHaveAttribute("aria-pressed", "false");
 
-    fireEvent.click(moveBtn);
+    clickMenu("Strip", "Move Tool");
     expect(useEditorStore.getState().toolMode).toBe("select");
 
     const magnetBtn = screen.getByRole("button", { name: "Magnet" });
@@ -151,12 +199,10 @@ describe("TimelinePanel", () => {
     fireEvent.click(magnetBtn);
     expect(useEditorStore.getState().magnetEnabled).toBe(true);
 
-    const keyframesBtn = screen.getByRole("button", { name: "Keyframes" });
-    expect(keyframesBtn).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(keyframesBtn);
+    expect(useEditorStore.getState().showKeyframes).toBe(true);
+    clickMenu("View", "Show Keyframes");
     expect(useEditorStore.getState().showKeyframes).toBe(false);
-    expect(keyframesBtn).toHaveAttribute("aria-pressed", "false");
-    fireEvent.click(keyframesBtn);
+    clickMenu("View", "Show Keyframes");
     expect(useEditorStore.getState().showKeyframes).toBe(true);
 
     const initialZoom = useEditorStore.getState().zoom;
@@ -165,15 +211,18 @@ describe("TimelinePanel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Zoom Out" }));
     expect(useEditorStore.getState().zoom).toBeCloseTo(initialZoom);
 
-    const slider = screen.getByRole("slider", { name: "Zoom" });
-    fireEvent.change(slider, { target: { value: "120" } });
+    act(() => {
+      useEditorStore.getState().setZoom(120);
+    });
     expect(useEditorStore.getState().zoom).toBe(120);
-
-    fireEvent.click(screen.getByRole("button", { name: "Fit" }));
+    clickMenu("View", "Fit Timeline");
     expect(useEditorStore.getState().zoom).not.toBeCloseTo(120);
 
     fireEvent.click(screen.getByRole("button", { name: "Speech" }));
     expect(onOpenSpeech).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Templates" }));
+    expect(onOpenTemplates).toHaveBeenCalledTimes(1);
   });
 
   it("computes adaptive tick intervals based on zoom", () => {
@@ -218,7 +267,7 @@ describe("TimelinePanel", () => {
     ]);
     render(<TimelinePanel />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Split" }));
+    clickMenu("Strip", "Split Tool");
     expect(useEditorStore.getState().toolMode).toBe("split");
 
     const clipEl = screen.getByTestId("clip-clip-1");
@@ -251,7 +300,7 @@ describe("TimelinePanel", () => {
     clickClipInSelectMode(clipEl);
     expect(useEditorStore.getState().selectedClipIds).toEqual(["clip-1"]);
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    clickMenu("Strip", "Delete");
     expect(currentClips()).toHaveLength(0);
     expect(useEditorStore.getState().selectedClipIds).toEqual([]);
     expect(screen.queryByTestId("clip-clip-1")).not.toBeInTheDocument();
@@ -279,14 +328,14 @@ describe("TimelinePanel", () => {
     useEditorStore.getState().selectClip("clip-1");
     render(<TimelinePanel />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Cut" }));
+    clickMenu("Strip", "Cut");
     expect(currentClips().map((clip) => clip.id)).toEqual(["clip-anchor"]);
     expect(useEditorStore.getState().clipboard).toHaveLength(1);
 
     act(() => {
       useEditorStore.getState().setCurrentTime(2);
     });
-    fireEvent.click(screen.getByRole("button", { name: "Paste" }));
+    clickMenu("Strip", "Paste");
     const pasted = currentClips().find((clip) => clip.id !== "clip-anchor");
     expect(pasted).toBeDefined();
     expect(pasted?.name).toBe("Interview A");
@@ -523,7 +572,7 @@ describe("TimelinePanel", () => {
       screen.getByTestId("keyframe-lane-clip-kf-scale")
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Keyframes" }));
+    clickMenu("View", "Show Keyframes");
     expect(
       screen.queryByTestId("keyframe-lane-clip-kf-scale")
     ).not.toBeInTheDocument();

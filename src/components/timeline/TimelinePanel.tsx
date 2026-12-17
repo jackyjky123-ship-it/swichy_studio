@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { useEditorStore } from "../../store/useEditorStore";
 import {
   TRACK_KIND_ORDER,
@@ -47,11 +48,15 @@ function formatPlayheadTime(time: number): string {
 
 export interface TimelinePanelProps {
   onOpenSpeech?: () => void;
+  onOpenTemplates?: () => void;
+  footer?: ReactNode;
   className?: string;
 }
 
 export function TimelinePanel({
   onOpenSpeech,
+  onOpenTemplates,
+  footer,
   className,
 }: TimelinePanelProps) {
   const manifest = useEditorStore((s) => s.manifest);
@@ -162,6 +167,7 @@ export function TimelinePanel({
     >
       <TimelineToolbar
         onOpenSpeech={onOpenSpeech}
+        onOpenTemplates={onOpenTemplates}
         viewportWidth={laneViewportWidth}
       />
 
@@ -212,16 +218,18 @@ export function TimelinePanel({
                 zoom={safeZoom}
                 duration={rulerDuration}
                 currentTime={currentTime}
+                fps={manifest?.fps ?? 30}
                 snapGuides={snapGuides}
                 onSeek={setCurrentTime}
               />
             </div>
           </div>
 
-          {tracks.map((track) => (
+          {tracks.map((track, index) => (
             <TrackRow
               key={track.id}
               track={track}
+              channelNumber={tracks.length - index}
               clips={clips.filter((clip) => clip.trackId === track.id)}
               allClips={clips}
               zoom={safeZoom}
@@ -243,9 +251,9 @@ export function TimelinePanel({
             style={{
               left: TRACK_HEADER_WIDTH + currentTime * safeZoom,
               width: 1,
-              backgroundColor: "var(--accent-amber)",
+              backgroundColor: "var(--accent-blue)",
               boxShadow:
-                "0 0 6px color-mix(in srgb, var(--accent-amber) 60%, transparent)",
+                "0 0 6px color-mix(in srgb, var(--accent-blue) 60%, transparent)",
             }}
           />
 
@@ -265,6 +273,8 @@ export function TimelinePanel({
           ))}
         </div>
       </div>
+
+      {footer}
     </section>
   );
 }
