@@ -114,6 +114,7 @@ describe("CutCode Studio AppIntegration", () => {
     expect(screen.getByTestId("preview-panel")).toBeInTheDocument();
     expect(screen.getByTestId("right-studio-panel")).toBeInTheDocument();
     expect(screen.getByTestId("timeline-panel")).toBeInTheDocument();
+    expect(screen.getByTestId("status-bar")).toBeInTheDocument();
 
     for (const trackName of ["Motion GFX", "B-Cut", "A-Cut", "Voice"]) {
       expect(screen.getAllByText(trackName).length).toBeGreaterThan(0);
@@ -142,8 +143,9 @@ describe("CutCode Studio AppIntegration", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
     expect(useEditorStore.getState().isPlaying).toBe(false);
 
-    // Choose the Split (razor) tool from the timeline toolbar.
-    fireEvent.click(screen.getByRole("button", { name: "Split" }));
+    // Choose the Split (razor) tool from the Sequencer Strip menu.
+    fireEvent.click(screen.getByRole("button", { name: "Strip" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Split Tool" }));
     expect(useEditorStore.getState().toolMode).toBe("split");
 
     const before = clipCount();
@@ -208,7 +210,8 @@ describe("CutCode Studio AppIntegration", () => {
   it("inserts a template from the Template Library drawer onto Motion GFX", async () => {
     renderStudio();
 
-    fireEvent.click(screen.getByRole("button", { name: "Template Library" }));
+    fireEvent.click(screen.getByRole("button", { name: "Window" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Template Library" }));
     const drawer = await screen.findByRole("dialog", {
       name: "Template Library",
     });
@@ -306,6 +309,57 @@ describe("CutCode Studio AppIntegration", () => {
     // The external update must not trigger a save_project feedback loop.
     await new Promise((resolve) => setTimeout(resolve, 450));
     expect(bridgeMock.saveProject).not.toHaveBeenCalled();
+  });
+
+  it("opens the Export modal from the TopBar Export button", async () => {
+    renderStudio();
+
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Export MP4 Video",
+    });
+    expect(dialog).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close modal" }));
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("dialog", { name: "Export MP4 Video" }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it("shows Sequencer Frame/Start/End readouts and clamps frame input seeks", () => {
+    renderStudio();
+
+    const frameInput = screen.getByLabelText("Current frame");
+    expect(frameInput).toBeInTheDocument();
+    expect(screen.getByLabelText("Start frame")).toHaveValue("0");
+    expect(screen.getByLabelText("End frame")).toBeInTheDocument();
+
+    fireEvent.focus(frameInput);
+    fireEvent.change(frameInput, { target: { value: "-5" } });
+    fireEvent.keyDown(frameInput, { key: "Enter" });
+    expect(useEditorStore.getState().currentTime).toBe(0);
+
+    fireEvent.focus(frameInput);
+    fireEvent.change(frameInput, { target: { value: "not-a-number" } });
+    fireEvent.blur(frameInput);
+    expect(useEditorStore.getState().currentTime).toBe(0);
+
+    fireEvent.focus(frameInput);
+    fireEvent.change(frameInput, { target: { value: "90" } });
+    fireEvent.keyDown(frameInput, { key: "Enter" });
+    expect(useEditorStore.getState().currentTime).toBeCloseTo(3);
+  });
+
+  it("toggles showKeyframes from the Sequencer Keying pill", () => {
+    renderStudio();
+
+    expect(useEditorStore.getState().showKeyframes).toBe(true);
+    const keying = screen.getByRole("button", { name: "Keyframes" });
+    expect(keying).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(keying);
+    expect(useEditorStore.getState().showKeyframes).toBe(false);
+    expect(keying).toHaveAttribute("aria-pressed", "false");
   });
 
   it("streams motion file changes from the watcher into the Motion Code viewer", async () => {

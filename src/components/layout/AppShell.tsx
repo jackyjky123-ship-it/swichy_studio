@@ -8,12 +8,16 @@ import {
 import { AiChatPane } from "../chat/AiChatPane";
 import { LeftWorkbenchPanel } from "../terminal/LeftWorkbenchPanel";
 import { PreviewPanel } from "../preview/PreviewPanel";
+import { ExportModal } from "../preview/ExportModal";
+import { TransportBar } from "../preview/TransportBar";
 import { RightStudioPanel } from "../chat/RightStudioPanel";
 import { TimelinePanel } from "../timeline/TimelinePanel";
 import { SpeechModal } from "../tts/SpeechModal";
 import { TemplateLibraryDrawer } from "../templates/TemplateLibraryDrawer";
 import type { TerminalProviderOption } from "../terminal/LiveTerminal";
+import type { TransformFocusRequest } from "../properties/PropertiesInspector";
 import { PanelResizer } from "./PanelResizer";
+import { StatusBar } from "./StatusBar";
 import { TopBar } from "./TopBar";
 import {
   createProject,
@@ -152,6 +156,9 @@ export function AppShell() {
 
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [speechOpen, setSpeechOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [focusRequest, setFocusRequest] =
+    useState<TransformFocusRequest | null>(null);
   const [providerId, setProviderId] = useState<AiProviderId | null>(null);
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
@@ -290,6 +297,8 @@ export function AppShell() {
     >
       <TopBar
         onOpenTemplates={() => setTemplatesOpen(true)}
+        onOpenExport={() => setExportOpen(true)}
+        onOpenSpeech={() => setSpeechOpen(true)}
         onNewProject={() => void handleNewProject()}
         onOpenProject={() => void handleOpenProject()}
         onSaveProject={() => void handleSaveProject()}
@@ -302,16 +311,19 @@ export function AppShell() {
         onToggleRight={() => setRightOpen((prev) => !prev)}
       />
 
+      {/* Floating editor areas in a guttered canvas */}
+      <div className="flex min-h-0 flex-1 flex-col p-1">
       {/* Upper row: left assistant/workbench | center preview | right inspector */}
       <div className="flex min-h-0 flex-1">
         {leftOpen ? (
           <>
             <aside
               aria-label="AI Workbench"
-              className="flex min-h-0 min-w-0 shrink-0 flex-col"
+              className="flex min-h-0 min-w-0 shrink-0 flex-col overflow-hidden rounded-[8px] border"
               style={{
                 width: leftWidth,
                 backgroundColor: "var(--bg-panel)",
+                borderColor: "var(--border-subtle)",
               }}
             >
               <LeftWorkbenchPanel
@@ -346,11 +358,23 @@ export function AppShell() {
 
         <main
           aria-label="Center preview"
-          className="flex min-h-0 min-w-0 flex-1 flex-col"
+          className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-[8px] border"
+          style={{
+            backgroundColor: "var(--bg-panel)",
+            borderColor: "var(--border-subtle)",
+          }}
         >
           <PreviewPanel
             projectRoot={projectRoot}
             motionSources={motionSources}
+            hideTransport
+            onOpenExport={() => setExportOpen(true)}
+            onFocusTransformField={(field) =>
+              setFocusRequest((previous) => ({
+                field,
+                nonce: (previous?.nonce ?? 0) + 1,
+              }))
+            }
             className="h-full"
           />
         </main>
@@ -370,13 +394,14 @@ export function AppShell() {
 
             <aside
               aria-label="Inspector"
-              className="flex min-h-0 min-w-0 shrink-0 flex-col"
+              className="flex min-h-0 min-w-0 shrink-0 flex-col overflow-hidden rounded-[8px] border"
               style={{
                 width: rightWidth,
                 backgroundColor: "var(--bg-panel)",
+                borderColor: "var(--border-subtle)",
               }}
             >
-              <RightStudioPanel />
+              <RightStudioPanel focusRequest={focusRequest} />
             </aside>
           </>
         ) : null}
@@ -396,14 +421,22 @@ export function AppShell() {
 
       <section
         aria-label="Timeline"
-        className="flex min-h-0 shrink-0 flex-col"
+        className="flex min-h-0 shrink-0 flex-col overflow-hidden rounded-[8px] border"
         style={{
           height: bottomHeight,
           backgroundColor: "var(--bg-panel)",
+          borderColor: "var(--border-subtle)",
         }}
       >
-        <TimelinePanel onOpenSpeech={() => setSpeechOpen(true)} />
+        <TimelinePanel
+          onOpenSpeech={() => setSpeechOpen(true)}
+          onOpenTemplates={() => setTemplatesOpen(true)}
+          footer={<TransportBar variant="sequencer" />}
+        />
       </section>
+      </div>
+
+      <StatusBar />
 
       <TemplateLibraryDrawer
         open={templatesOpen}
@@ -411,6 +444,14 @@ export function AppShell() {
         onInserted={(template) => {
           notify(`Inserted “${template.name}” at playhead`);
         }}
+      />
+
+      <ExportModal
+        open={exportOpen}
+        onClose={() => setExportOpen(false)}
+        projectRoot={projectRoot}
+        motionSources={motionSources}
+        onExported={(outputPath) => notify(`Exported ${outputPath}`)}
       />
 
       <SpeechModal
