@@ -27,7 +27,7 @@
 - [x] **Task 12:** Bottom Panel — Multi-Track NLE Timeline (Motion GFX, B-Cut, A-Cut, Voice), Tools, Magnet & Keyframe Lane
 
 ### Wave 3 — Integration & Verification Gate (Lead + Reviewer)
-- [ ] **Task 13:** Studio AppShell, Template Library Drawer, Keyboard Shortcuts, Demo Project & Full Build/Test Verification
+- [x] **Task 13:** Studio AppShell, Template Library Drawer, Keyboard Shortcuts, Demo Project & Full Build/Test Verification
 
 ---
 
@@ -61,11 +61,11 @@ Initialize the React + TypeScript + Vite + Tailwind CSS v4 frontend and Tauri v2
 - **Design Tokens (`src/index.css`):** Broadcast Studio Dark (`#0B0D10` canvas, `#12161C` panel, `#1A2029` surface, `#262F3D` border, `#F59E0B` amber snap/playhead, `#38BDF8` Motion GFX, `#FB923C` B-Cut, `#34D399` A-Cut, `#A78BFA` Voice).
 
 ### Steps
-- [ ] Run `git init`, scaffold frontend + `src-tauri/`, and install npm dependencies.
-- [ ] Implement `src/types/{project,agent,tts,ipc}.ts` and `src/lib/tauriBridge.ts`.
-- [ ] Implement `src-tauri/src/models/{mod,project,agent,tts}.rs` and empty module stubs in `lib.rs`.
-- [ ] Write Rust serde round-trip tests and Vitest contract schema tests.
-- [ ] Verify `cd src-tauri && cargo test models::` and `npx vitest run src/types` pass.
+- [x] Run `git init`, scaffold frontend + `src-tauri/`, and install npm dependencies.
+- [x] Implement `src/types/{project,agent,tts,ipc}.ts` and `src/lib/tauriBridge.ts`.
+- [x] Implement `src-tauri/src/models/{mod,project,agent,tts}.rs` and empty module stubs in `lib.rs`.
+- [x] Write Rust serde round-trip tests and Vitest contract schema tests.
+- [x] Verify `cd src-tauri && cargo test models::` and `npx vitest run src/types` pass.
 
 ---
 
@@ -407,8 +407,8 @@ npx tauri build --debug --no-bundle
 ```
 
 ### Steps
-- [ ] Register all 19 Tauri commands + managed states (`ProjectWatcherState`, `AgentState`) in `src-tauri/src/lib.rs`.
-- [ ] Implement `TopBar.tsx`, `RightStudioPanel.tsx`, `TemplateLibraryDrawer.tsx`, `useKeyboardShortcuts.ts`, `useProjectSync.ts`, `demoProject.ts`, `AppShell.tsx`, and `App.tsx`.
-- [ ] Write `src/__tests__/AppIntegration.test.tsx` verifying 4-zone render, playback/split/undo, Speech modal, Template drawer insert, Properties keyframe toggle, and external AI update sync.
-- [ ] Run all 6 verification commands above and fix any errors/warnings until 100% green.
-- [ ] Produce final `walkthrough.md` artifact summarizing results and manual verification instructions.
+- [x] Register all 19 Tauri commands + managed states (`ProjectWatcherState`, `AgentState`) in `src-tauri/src/lib.rs`.
+- [x] Implement `TopBar.tsx`, `RightStudioPanel.tsx`, `TemplateLibraryDrawer.tsx`, `useKeyboardShortcuts.ts`, `useProjectSync.ts`, `demoProject.ts`, `AppShell.tsx`, and `App.tsx`.
+- [x] Write `src/__tests__/AppIntegration.test.tsx` verifying 4-zone render, playback/split/undo, Speech modal, Template drawer insert, Properties keyframe toggle, and external AI update sync.
+- [x] Run all 6 verification commands above and fix any errors/warnings until 100% green.
+- [x] Produce final `walkthrough.md` artifact summarizing results and manual verification instructions.
