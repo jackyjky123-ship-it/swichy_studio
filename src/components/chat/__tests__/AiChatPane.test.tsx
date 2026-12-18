@@ -180,26 +180,39 @@ describe("AiChatPane", () => {
       expect(mockedDetectAiProviders).toHaveBeenCalledWith({});
     });
 
-    const claudeTab = await screen.findByRole("tab", {
+    const modelSelector = await screen.findByRole("combobox", {
+      name: /AI model/i,
+    });
+    await waitFor(() => {
+      expect(modelSelector).toHaveTextContent("Claude Code");
+      expect(modelSelector).toHaveTextContent("Available");
+    });
+
+    await user.click(modelSelector);
+    const claudeOption = screen.getByRole("option", {
       name: /Claude Code \(available\)/i,
     });
-    const codexTab = screen.getByRole("tab", {
+    const codexOption = screen.getByRole("option", {
       name: /Codex \(available\)/i,
     });
-    const antigravityTab = screen.getByRole("tab", {
+    const antigravityOption = screen.getByRole("option", {
       name: /Antigravity \(unavailable\)/i,
     });
 
-    expect(claudeTab).toHaveAttribute("aria-selected", "true");
-    expect(codexTab).toHaveAttribute("title", expect.stringContaining("/usr/bin/codex"));
-    expect(antigravityTab).toHaveAttribute(
+    expect(claudeOption).toHaveAttribute("aria-selected", "true");
+    expect(codexOption).toHaveAttribute(
+      "title",
+      expect.stringContaining("/usr/bin/codex")
+    );
+    expect(antigravityOption).toHaveAttribute(
       "title",
       expect.stringContaining("Install Antigravity CLI")
     );
 
-    await user.click(codexTab);
-    expect(codexTab).toHaveAttribute("aria-selected", "true");
-    expect(claudeTab).toHaveAttribute("aria-selected", "false");
+    await user.click(codexOption);
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(modelSelector).toHaveTextContent("Codex");
+    expect(modelSelector).toHaveAttribute("aria-expanded", "false");
 
     await user.type(screen.getByLabelText("Prompt"), "Trim the intro");
     await user.click(screen.getByRole("button", { name: /send prompt/i }));
@@ -242,22 +255,57 @@ describe("AiChatPane", () => {
 
     render(<AiChatPane />);
 
-    const antigravityTab = await screen.findByRole("tab", {
+    const modelSelector = await screen.findByRole("combobox", {
+      name: /AI model/i,
+    });
+    await waitFor(() => {
+      expect(modelSelector).toHaveTextContent("Antigravity");
+      expect(modelSelector).toHaveTextContent("Available");
+    });
+
+    await user.click(modelSelector);
+    const antigravityOption = screen.getByRole("option", {
       name: /Antigravity \(available\)/i,
     });
-    const claudeTab = screen.getByRole("tab", {
+    const claudeOption = screen.getByRole("option", {
       name: /Claude Code \(login required\)/i,
     });
-    expect(antigravityTab).toHaveAttribute("aria-selected", "true");
-    expect(claudeTab).toHaveAttribute(
+    expect(antigravityOption).toHaveAttribute("aria-selected", "true");
+    expect(claudeOption).toHaveAttribute(
       "title",
       expect.stringContaining("not logged in")
     );
 
-    await user.click(claudeTab);
+    await user.click(claudeOption);
+    expect(modelSelector).toHaveTextContent("Claude Code");
+    expect(modelSelector).toHaveTextContent("Login required");
     expect(screen.getByRole("note")).toHaveTextContent(
       "Claude Code is installed but not logged in"
     );
+  });
+
+  it("supports keyboard selection and Escape in the model selector", async () => {
+    const user = userEvent.setup();
+    render(<AiChatPane />);
+
+    const modelSelector = await screen.findByRole("combobox", {
+      name: /AI model/i,
+    });
+    await waitFor(() => expect(modelSelector).toHaveTextContent("Claude Code"));
+
+    modelSelector.focus();
+    await user.keyboard("{ArrowDown}");
+    expect(modelSelector).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard("{ArrowDown}");
+    await user.keyboard("{Enter}");
+
+    expect(modelSelector).toHaveAttribute("aria-expanded", "false");
+    expect(modelSelector).toHaveTextContent("Codex");
+
+    await user.keyboard("{ArrowDown}");
+    expect(modelSelector).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard("{Escape}");
+    expect(modelSelector).toHaveAttribute("aria-expanded", "false");
   });
 
   it("attaches a reference video, renders 8 storyboard thumbnails, and removes it", async () => {
@@ -357,7 +405,10 @@ describe("AiChatPane", () => {
       });
     });
 
-    await user.click(screen.getByRole("tab", { name: /Codex \(available\)/i }));
+    await user.click(screen.getByRole("combobox", { name: /AI model/i }));
+    await user.click(
+      screen.getByRole("option", { name: /Codex \(available\)/i })
+    );
 
     // Attach a reference video.
     await user.click(

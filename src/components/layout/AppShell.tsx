@@ -338,7 +338,15 @@ export function AppShell() {
                 providerId={providerId}
                 onProviderChange={setProviderId}
                 activeProviderName={activeProviderName}
-                assistant={<AiChatPane projectRoot={projectRoot ?? undefined} />}
+                assistant={
+                  <AiChatPane
+                    projectRoot={projectRoot ?? undefined}
+                    providerId={providerId ?? undefined}
+                    onProviderChange={(nextProviderId) =>
+                      setProviderId(nextProviderId)
+                    }
+                  />
+                }
                 defaultTab="assistant"
                 className="h-full"
               />

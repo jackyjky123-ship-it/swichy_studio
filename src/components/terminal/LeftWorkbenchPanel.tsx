@@ -1,4 +1,9 @@
-import { useCallback, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from "react";
 import { FileCode2, Sparkles, Terminal as TerminalIcon } from "lucide-react";
 import { useEditorStore } from "../../store/useEditorStore";
 import type { AiProviderId } from "../../types/agent";
@@ -82,6 +87,37 @@ export function LeftWorkbenchPanel({
   const isLive = aiActive || terminalRunning;
   const compileOk = compileStatus?.ok === true;
 
+  const handleTabKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const tablist = event.currentTarget;
+    const tabs = Array.from(
+      tablist.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+    );
+    if (tabs.length === 0) return;
+    const currentIndex = tabs.indexOf(document.activeElement as HTMLButtonElement);
+    if (currentIndex < 0) return;
+
+    let nextIndex = currentIndex;
+    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabs.length;
+    else if (event.key === "ArrowLeft")
+      nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = tabs.length - 1;
+    else return;
+
+    event.preventDefault();
+    const next = tabs[nextIndex];
+    next?.focus();
+    next?.click();
+  };
+
+  const tabClassName = (active: boolean) =>
+    [
+      "flex h-6 min-w-0 flex-1 basis-0 items-center justify-center gap-0.5 whitespace-nowrap rounded-[4px] px-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--bg-surface)]",
+      active
+        ? "bg-[var(--accent-blue)] text-white"
+        : "bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]",
+    ].join(" ");
+
   return (
     <aside
       className={`flex h-full min-h-0 min-w-0 flex-col overflow-hidden ${className}`}
@@ -93,7 +129,8 @@ export function LeftWorkbenchPanel({
       <div
         role="tablist"
         aria-label="Left workbench"
-        className="flex shrink-0 items-center gap-1 overflow-hidden border-b px-2"
+        onKeyDown={handleTabKeyDown}
+        className="flex shrink-0 items-center gap-1 border-b px-1.5"
         style={{
           height: "var(--panel-header-h)",
           borderColor: "var(--border-subtle)",
@@ -108,16 +145,13 @@ export function LeftWorkbenchPanel({
             aria-label="Assistant"
             aria-selected={activeTab === "assistant"}
             aria-controls="workbench-panel-assistant"
+            tabIndex={activeTab === "assistant" ? 0 : -1}
+            title="Assistant"
             onClick={() => setActiveTab("assistant")}
-            className={[
-              "flex h-6 min-w-0 shrink-0 items-center gap-1.5 rounded-[4px] px-2.5 text-xs font-medium transition-colors focus:outline-none",
-              activeTab === "assistant"
-                ? "bg-[var(--accent-blue)] text-white"
-                : "bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]",
-            ].join(" ")}
+            className={tabClassName(activeTab === "assistant")}
           >
             <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="truncate">Assistant</span>
+            <span className="min-w-0 truncate">Assistant</span>
           </button>
         ) : null}
 
@@ -128,16 +162,13 @@ export function LeftWorkbenchPanel({
           aria-label="Live Terminal"
           aria-selected={activeTab === "terminal"}
           aria-controls="workbench-panel-terminal"
+          tabIndex={activeTab === "terminal" ? 0 : -1}
+          title="Terminal"
           onClick={() => setActiveTab("terminal")}
-          className={[
-            "flex h-6 min-w-0 shrink-0 items-center gap-1.5 rounded-[4px] px-2.5 text-xs font-medium transition-colors focus:outline-none",
-            activeTab === "terminal"
-              ? "bg-[var(--accent-blue)] text-white"
-              : "bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]",
-          ].join(" ")}
+          className={tabClassName(activeTab === "terminal")}
         >
           <TerminalIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">Terminal</span>
+          <span className="min-w-0 truncate">Terminal</span>
           <span
             data-testid="terminal-live-indicator"
             aria-label={isLive ? "AI terminal active" : "AI terminal idle"}
@@ -158,21 +189,18 @@ export function LeftWorkbenchPanel({
           aria-label="Motion Code"
           aria-selected={activeTab === "motion"}
           aria-controls="workbench-panel-motion"
+          tabIndex={activeTab === "motion" ? 0 : -1}
+          title="Motion Code"
           onClick={() => setActiveTab("motion")}
-          className={[
-            "flex h-6 min-w-0 shrink-0 items-center gap-1.5 rounded-[4px] px-2.5 text-xs font-medium transition-colors focus:outline-none",
-            activeTab === "motion"
-              ? "bg-[var(--accent-blue)] text-white"
-              : "bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]",
-          ].join(" ")}
+          className={tabClassName(activeTab === "motion")}
         >
           <FileCode2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">Code</span>
+          <span className="min-w-0 truncate">Code</span>
           <span
             data-testid="motion-file-count"
             aria-label={`${files.length} motion files`}
             className={[
-              "shrink-0 rounded-[3px] px-1.5 py-0.5 font-mono text-[10px] leading-none",
+              "shrink-0 rounded-[3px] px-0.5 py-0.5 font-mono text-[9px] leading-none tabular-nums",
               activeTab === "motion"
                 ? "bg-[var(--bg-canvas)]/40 text-white"
                 : "bg-[var(--bg-canvas)] text-[var(--text-secondary)]",
@@ -183,7 +211,7 @@ export function LeftWorkbenchPanel({
           {compileStatus ? (
             <span
               data-testid="motion-tab-compile-badge"
-              className="shrink-0 rounded-[3px] px-1.5 py-0.5 text-[10px] font-semibold leading-none"
+              className="shrink-0 rounded-[3px] px-0.5 py-0.5 text-[9px] font-semibold leading-none"
               style={{
                 color: compileOk
                   ? "var(--accent-success)"

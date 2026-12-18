@@ -175,6 +175,38 @@ describe("LeftWorkbenchPanel", () => {
     expect(screen.getByTestId("motion-tabpanel")).toHaveAttribute("hidden");
   });
 
+  it("keeps Assistant, Terminal, and Code tabs keyboard-selectable", async () => {
+    vi.mocked(readMotionFiles).mockResolvedValue([
+      { relativePath: "motion/one.ts", content: VALID_SOURCE },
+    ]);
+    render(
+      <LeftWorkbenchPanel
+        projectRoot="/projects/demo"
+        defaultTab="assistant"
+        assistant={<div>Assistant body</div>}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("motion-file-count")).toHaveTextContent("1"),
+    );
+
+    const assistantTab = screen.getByRole("tab", { name: "Assistant" });
+    const terminalTab = screen.getByRole("tab", { name: "Live Terminal" });
+    const motionTab = screen.getByRole("tab", { name: "Motion Code" });
+
+    assistantTab.focus();
+    fireEvent.keyDown(assistantTab, { key: "ArrowRight" });
+    expect(terminalTab).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("terminal-tabpanel")).not.toHaveAttribute("hidden");
+
+    fireEvent.keyDown(terminalTab, { key: "ArrowRight" });
+    expect(motionTab).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("motion-tabpanel")).not.toHaveAttribute("hidden");
+
+    fireEvent.keyDown(motionTab, { key: "ArrowLeft" });
+    expect(terminalTab).toHaveAttribute("aria-selected", "true");
+  });
+
   it("launches, forwards input, resizes, clears and stops the PTY terminal", async () => {
     const user = userEvent.setup();
     render(<LeftWorkbenchPanel projectRoot="/projects/demo" providerId="claude" />);

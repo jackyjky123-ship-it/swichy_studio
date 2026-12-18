@@ -447,7 +447,7 @@ export function LiveTerminal({
       style={{ backgroundColor: "var(--bg-panel)" }}
     >
       <div
-        className="flex shrink-0 items-center justify-between gap-2 border-b px-2.5 py-1.5"
+        className="flex shrink-0 items-center justify-between gap-2 border-b px-2.5 py-2"
         style={{
           borderColor: "var(--border-subtle)",
           backgroundColor: "var(--bg-panel)",
@@ -464,94 +464,107 @@ export function LiveTerminal({
             }}
           />
           <span
-            className="truncate text-[11px] font-medium"
+            className="truncate text-[11px] font-semibold"
             style={{ color: "var(--text-primary)" }}
           >
             {activeProviderName ?? "AI Terminal"}
           </span>
-          <span
-            data-testid="terminal-status"
-            className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold"
-            style={{
-              color: statusColor,
-              backgroundColor: "var(--bg-surface)",
-            }}
-          >
-            {statusLabel}
-          </span>
         </div>
-        <select
-          aria-label="AI provider"
-          className="max-w-[7.5rem] shrink-0 rounded border px-1.5 py-0.5 text-[11px] outline-none"
+        <span
+          data-testid="terminal-status"
+          className="shrink-0 rounded-[3px] px-1.5 py-0.5 text-[10px] font-semibold leading-none"
           style={{
+            color: statusColor,
             backgroundColor: "var(--bg-surface)",
-            borderColor: "var(--border-subtle)",
-            color: "var(--text-secondary)",
           }}
-          value={selectedProvider ?? ""}
-          disabled={status === "running"}
-          onChange={(event) => handleProviderChange(event.target.value)}
         >
-          <option value="">System Shell</option>
-          {providers.map((provider) => (
-            <option key={provider.id} value={provider.id}>
-              {provider.displayName}
-            </option>
-          ))}
-        </select>
+          {statusLabel}
+        </span>
       </div>
 
       <div
-        className="flex shrink-0 flex-wrap items-center gap-1 border-b px-2 py-1.5"
+        className="flex shrink-0 flex-col gap-1.5 border-b px-2 py-2"
         style={{
           borderColor: "var(--border-subtle)",
           backgroundColor: "var(--bg-surface)",
         }}
       >
-        <button
-          type="button"
-          onClick={() => void handleLaunch()}
-          disabled={status === "running"}
-          title="Launch the selected CLI in the project folder"
-          className="flex items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-1 text-[11px] font-semibold transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
-          style={{
-            backgroundColor: "var(--track-motion)",
-            borderColor: "var(--track-motion)",
-            color: "var(--bg-canvas)",
-          }}
-        >
-          <Play className="h-3 w-3" aria-hidden="true" />
-          Launch CLI
-        </button>
-        <button
-          type="button"
-          onClick={() => void handleStop()}
-          disabled={status !== "running"}
-          title="Stop the running CLI process"
-          className="flex items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-1 text-[11px] font-semibold transition-opacity disabled:cursor-not-allowed disabled:opacity-40"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-subtle)",
-            color: "var(--accent-danger)",
-          }}
-        >
-          <Square className="h-3 w-3" aria-hidden="true" />
-          Stop
-        </button>
-        <button
-          type="button"
-          onClick={handleClear}
-          title="Clear terminal output"
-          className="flex items-center gap-1 rounded-[var(--radius-sm)] border px-2 py-1 text-[11px] font-semibold transition-opacity hover:opacity-90"
-          style={{
-            backgroundColor: "var(--bg-elevated)",
-            borderColor: "var(--border-subtle)",
-            color: "var(--text-secondary)",
-          }}
-        >
-          <Eraser className="h-3 w-3" aria-hidden="true" />
-          Clear
-        </button>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <label
+            htmlFor="terminal-provider-select"
+            className="shrink-0 text-[10px] font-semibold uppercase tracking-[0.08em]"
+            style={{ color: "var(--text-muted)" }}
+          >
+            CLI
+          </label>
+          <select
+            id="terminal-provider-select"
+            aria-label="AI provider"
+            className="h-7 min-w-0 flex-1 rounded-[4px] border px-1.5 text-[11px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] disabled:cursor-not-allowed disabled:opacity-60"
+            style={{
+              backgroundColor: "var(--bg-sunken)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-primary)",
+            }}
+            value={selectedProvider ?? ""}
+            disabled={status === "running"}
+            onChange={(event) => handleProviderChange(event.target.value)}
+          >
+            <option value="">System Shell</option>
+            {providers.map((provider) => (
+              <option key={provider.id} value={provider.id}>
+                {provider.displayName}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1">
+          <button
+            type="button"
+            onClick={() => void handleLaunch()}
+            disabled={status === "running"}
+            title="Launch the selected CLI in the project folder"
+            className="flex h-7 items-center gap-1 rounded-[var(--radius-sm)] border px-2 text-[11px] font-semibold transition-opacity disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--bg-surface)]"
+            style={{
+              backgroundColor: "var(--accent-blue)",
+              borderColor: "var(--accent-blue)",
+              color: "white",
+            }}
+          >
+            <Play className="h-3 w-3" aria-hidden="true" />
+            Launch CLI
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleStop()}
+            disabled={status !== "running"}
+            title="Stop the running CLI process"
+            className="flex h-7 items-center gap-1 rounded-[var(--radius-sm)] border px-2 text-[11px] font-semibold transition-opacity disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--bg-surface)]"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--accent-danger)",
+            }}
+          >
+            <Square className="h-3 w-3" aria-hidden="true" />
+            Stop
+          </button>
+          <button
+            type="button"
+            onClick={handleClear}
+            title="Clear terminal output"
+            className="flex h-7 items-center gap-1 rounded-[var(--radius-sm)] border px-2 text-[11px] font-semibold transition-colors hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--bg-surface)]"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-subtle)",
+              color: "var(--text-secondary)",
+            }}
+          >
+            <Eraser className="h-3 w-3" aria-hidden="true" />
+            Clear
+          </button>
+        </div>
       </div>
 
       {errorMessage ? (

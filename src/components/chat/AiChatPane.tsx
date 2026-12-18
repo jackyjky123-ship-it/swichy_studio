@@ -9,6 +9,8 @@ import {
 } from "react";
 import {
   AlertCircle,
+  Check,
+  ChevronDown,
   Clock,
   FileCode,
   Film,
@@ -49,6 +51,67 @@ export interface AiChatPaneProps {
   projectRoot?: string;
   className?: string;
   onOpenSettings?: () => void;
+  /** Controlled provider/model id (for example to stay in sync with the terminal). */
+  providerId?: AiProviderId;
+  /** Called whenever the selected provider/model changes. */
+  onProviderChange?: (providerId: AiProviderId) => void;
+}
+
+interface ProviderStatus {
+  label: string;
+  ariaLabel: string;
+  tone: string;
+  detail: string;
+}
+
+function providerStatus(provider: AiProviderInfo): ProviderStatus {
+  if (!provider.available) {
+    return {
+      label: "Unavailable",
+      ariaLabel: "unavailable",
+      tone: "var(--text-muted)",
+      detail:
+        provider.installHint ??
+        `Install ${provider.binaryName} and ensure it is on PATH.`,
+    };
+  }
+  if (provider.authenticated === false) {
+    return {
+      label: "Login required",
+      ariaLabel: "login required",
+      tone: "var(--accent-amber)",
+      detail:
+        provider.authHint ??
+        `${provider.displayName} is installed but not logged in.`,
+    };
+  }
+  return {
+    label: "Available",
+    ariaLabel: "available",
+    tone: "var(--accent-success)",
+    detail: `Detected${
+      provider.resolvedPath
+        ? `: ${provider.resolvedPath}`
+        : provider.version
+          ? ` (v${provider.version})`
+          : ""
+    }`,
+  };
+}
+
+function providerSubtitle(provider: AiProviderInfo): string {
+  if (!provider.available) {
+    return `Not installed · ${provider.binaryName}`;
+  }
+  if (provider.authenticated === false) {
+    return `Sign in required · ${provider.binaryName}`;
+  }
+  return [
+    provider.binaryName,
+    provider.version ? `v${provider.version}` : provider.resolvedPath,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 const STORAGE_KEY = "cutcode.aiProviderCustomPaths";
@@ -397,6 +460,8 @@ export function AiChatPane({
   projectRoot,
   className,
   onOpenSettings,
+  providerId,
+  onProviderChange,
 }: AiChatPaneProps) {
   const manifest = useEditorStore((state) => state.manifest);
   const storeProjectRoot = useEditorStore((state) => state.projectRoot);
@@ -418,9 +483,26 @@ export function AiChatPane({
   const [providers, setProviders] = useState<AiProviderInfo[]>([]);
   const [detecting, setDetecting] = useState(true);
   const [providerError, setProviderError] = useState<string | null>(null);
-  const [selectedProviderId, setSelectedProviderId] =
+  const [internalProviderId, setInternalProviderId] =
     useState<AiProviderId>("claude");
+  const selectedProviderId = providerId ?? internalProviderId;
   const providerTouchedRef = useRef(false);
+  const onProviderChangeRef = useRef(onProviderChange);
+
+  useEffect(() => {
+    onProviderChangeRef.current = onProviderChange;
+  }, [onProviderChange]);
+
+  const commitProviderId = useCallback(
+    (nextId: AiProviderId, markTouched: boolean) => {
+      setInternalProviderId(nextId);
+      if (markTouched) {
+        providerTouchedRef.current = true;
+        onProviderChangeRef.current?.(nextId);
+      }
+    },
+    []
+  );
 
   const [customPaths, setCustomPaths] = useState<
     Partial<Record<AiProviderId, string>>
@@ -434,6 +516,13 @@ export function AiChatPane({
   const [draftPaths, setDraftPaths] = useState<
     Partial<Record<AiProviderId, string>>
   >(customPaths);
+
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const [activeModelIndex, setActiveModelIndex] = useState(0);
+  const modelMenuRef = useRef<HTMLDivElement | null>(null);
+  const modelTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const settingsPanelRef = useRef<HTMLDivElement | null>(null);
+  const settingsButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const runDetection = useCallback(
     async (paths: Partial<Record<AiProviderId, string>>) => {
@@ -450,7 +539,7 @@ export function AiChatPane({
           );
           const fallback = list.find((provider) => provider.available);
           const preferred = firstReady ?? fallback;
-          if (preferred) setSelectedProviderId(preferred.id);
+          if (preferred) commitProviderId(preferred.id, false);
         }
       } catch (error) {
         if (!mountedRef.current) return;
@@ -461,7 +550,7 @@ export function AiChatPane({
         if (mountedRef.current) setDetecting(false);
       }
     },
-    []
+    [commitProviderId]
   );
 
   useEffect(() => {
@@ -486,8 +575,130 @@ export function AiChatPane({
   const selectedProvider =
     providerItems.find((provider) => provider.id === selectedProviderId) ??
     providerItems[0];
+  const selectedStatus = providerStatus(selectedProvider);
+
+  const selectProvider = useCallback(
+    (nextId: AiProviderId) => {
+      commitProviderId(nextId, true);
+      setModelMenuOpen(false);
+      modelTriggerRef.current?.focus();
+    },
+    [commitProviderId]
+  );
+
+  const openModelMenu = useCallback(() => {
+    const index = providerItems.findIndex(
+      (provider) => provider.id === selectedProviderId
+    );
+    setActiveModelIndex(index >= 0 ? index : 0);
+    setSettingsOpen(false);
+    setModelMenuOpen(true);
+  }, [providerItems, selectedProviderId]);
+
+  const handleModelTriggerKeyDown = (
+    event: ReactKeyboardEvent<HTMLButtonElement>
+  ) => {
+    const count = providerItems.length;
+    if (!modelMenuOpen) {
+      if (
+        event.key === "ArrowDown" ||
+        event.key === "ArrowUp" ||
+        event.key === "Enter" ||
+        event.key === " "
+      ) {
+        event.preventDefault();
+        openModelMenu();
+      }
+      return;
+    }
+
+    switch (event.key) {
+      case "ArrowDown":
+        event.preventDefault();
+        setActiveModelIndex((index) => (count ? (index + 1) % count : 0));
+        break;
+      case "ArrowUp":
+        event.preventDefault();
+        setActiveModelIndex((index) =>
+          count ? (index - 1 + count) % count : 0
+        );
+        break;
+      case "Home":
+        event.preventDefault();
+        setActiveModelIndex(0);
+        break;
+      case "End":
+        event.preventDefault();
+        setActiveModelIndex(Math.max(0, count - 1));
+        break;
+      case "Enter":
+      case " ": {
+        event.preventDefault();
+        const highlighted = providerItems[activeModelIndex];
+        if (highlighted) selectProvider(highlighted.id);
+        break;
+      }
+      case "Escape":
+        event.preventDefault();
+        setModelMenuOpen(false);
+        break;
+      case "Tab":
+        setModelMenuOpen(false);
+        break;
+      default:
+        break;
+    }
+  };
+
+  useEffect(() => {
+    if (!modelMenuOpen && !settingsOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (
+        modelMenuOpen &&
+        modelMenuRef.current &&
+        !modelMenuRef.current.contains(target)
+      ) {
+        setModelMenuOpen(false);
+      }
+      if (
+        settingsOpen &&
+        settingsPanelRef.current &&
+        !settingsPanelRef.current.contains(target) &&
+        !settingsButtonRef.current?.contains(target)
+      ) {
+        setSettingsOpen(false);
+      }
+    };
+    const handleDocumentKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setModelMenuOpen(false);
+        setSettingsOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleDocumentKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleDocumentKeyDown);
+    };
+  }, [modelMenuOpen, settingsOpen]);
+
+  useEffect(() => {
+    if (!modelMenuOpen) return;
+    const highlightedId = providerItems[activeModelIndex]?.id;
+    if (!highlightedId) return;
+    const option = document.getElementById(
+      `ai-model-option-${highlightedId}`
+    );
+    if (option && typeof option.scrollIntoView === "function") {
+      option.scrollIntoView({ block: "nearest" });
+    }
+  }, [activeModelIndex, modelMenuOpen, providerItems]);
 
   const handleToggleSettings = () => {
+    setModelMenuOpen(false);
     setSettingsOpen((open) => {
       if (!open) setDraftPaths(customPathsRef.current);
       return !open;
@@ -888,13 +1099,11 @@ export function AiChatPane({
     textareaRef.current?.focus();
   };
 
-  const selectedInstallHint = selectedProvider?.available
-    ? selectedProvider.authenticated === false
-      ? selectedProvider.authHint ??
-        `${selectedProvider.displayName} is installed but not logged in.`
-      : null
-    : selectedProvider?.installHint ??
-      `Install ${selectedProvider?.binaryName ?? "the CLI"} and ensure it is on PATH.`;
+  const selectedInstallHint =
+    detecting ||
+    (selectedProvider.available && selectedProvider.authenticated !== false)
+      ? null
+      : selectedStatus.detail;
 
   return (
     <div
@@ -923,67 +1132,26 @@ export function AiChatPane({
       ) : null}
 
       <div
-        className="flex shrink-0 flex-col gap-1 border-b px-2 py-1.5"
-        style={{ borderColor: "var(--border-subtle)" }}
+        className="relative z-20 flex shrink-0 flex-col gap-1.5 border-b px-2.5 py-2"
+        style={{
+          borderColor: "var(--border-subtle)",
+          backgroundColor: "var(--bg-panel)",
+        }}
       >
-        <div className="flex min-w-0 items-center gap-1.5">
-          <div
-            role="tablist"
-            aria-label="AI providers"
-            className="flex min-w-0 flex-1 items-center gap-1"
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className="text-[10px] font-semibold uppercase tracking-[0.08em]"
+            style={{ color: "var(--text-muted)" }}
           >
-            {providerItems.map((provider) => {
-              const selected = provider.id === selectedProviderId;
-              const tooltip = provider.available
-                ? provider.authenticated === false
-                  ? provider.authHint ??
-                    `${provider.displayName} is installed but not logged in.`
-                  : `Detected${
-                      provider.resolvedPath
-                        ? `: ${provider.resolvedPath}`
-                        : provider.version
-                          ? ` (v${provider.version})`
-                          : ""
-                    }`
-                : provider.installHint ??
-                  `Install ${provider.binaryName} and ensure it is on PATH.`;
-              const availabilityLabel = provider.available
-                ? provider.authenticated === false
-                  ? "login required"
-                  : "available"
-                : "unavailable";
-              return (
-                <button
-                  key={provider.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  aria-label={`${provider.displayName} (${availabilityLabel})`}
-                  title={tooltip}
-                  onClick={() => {
-                    providerTouchedRef.current = true;
-                    setSelectedProviderId(provider.id);
-                  }}
-                  className={[
-                    "flex h-6 min-w-0 flex-1 items-center justify-center rounded-[4px] px-1 text-[11px] font-medium transition-colors focus:outline-none",
-                    selected
-                      ? "bg-[var(--accent-blue)] text-white"
-                      : "bg-transparent text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]",
-                  ].join(" ")}
-                >
-                  <span className="truncate">{provider.displayName}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1">
+            Model
+          </span>
+          <div className="flex items-center gap-0.5">
             <button
               type="button"
               onClick={() => void runDetection(customPathsRef.current)}
               aria-label="Refresh AI provider detection"
               title="Refresh provider detection"
-              className="flex h-[22px] w-[22px] items-center justify-center rounded-[4px] transition-colors hover:bg-[var(--bg-elevated)]"
+              className="flex h-6 w-6 items-center justify-center rounded-[4px] transition-colors hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)]"
               style={{ color: "var(--text-secondary)" }}
             >
               <RefreshCw
@@ -992,129 +1160,173 @@ export function AiChatPane({
               />
             </button>
 
-            <div className="relative">
-              <button
-                type="button"
-                onClick={handleToggleSettings}
-                aria-label="Provider settings"
-                title="Custom binary paths"
-                aria-expanded={settingsOpen}
-                aria-haspopup="dialog"
-                className="flex h-[22px] w-[22px] items-center justify-center rounded-[4px] transition-colors hover:bg-[var(--bg-elevated)]"
+            <button
+              ref={settingsButtonRef}
+              type="button"
+              onClick={handleToggleSettings}
+              aria-label="Provider settings"
+              title="Custom binary paths"
+              aria-expanded={settingsOpen}
+              aria-haspopup="dialog"
+              className="flex h-6 w-6 items-center justify-center rounded-[4px] transition-colors hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)]"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              <Settings className="h-3 w-3" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        <div ref={modelMenuRef} className="relative min-w-0">
+          <button
+            ref={modelTriggerRef}
+            type="button"
+            role="combobox"
+            aria-label="AI model"
+            aria-haspopup="listbox"
+            aria-expanded={modelMenuOpen}
+            aria-controls={modelMenuOpen ? "ai-model-listbox" : undefined}
+            aria-activedescendant={
+              modelMenuOpen
+                ? `ai-model-option-${
+                    providerItems[activeModelIndex]?.id ?? selectedProviderId
+                  }`
+                : undefined
+            }
+            aria-busy={detecting}
+            title={`Selected model: ${selectedProvider.displayName}`}
+            onClick={() => {
+              if (modelMenuOpen) setModelMenuOpen(false);
+              else openModelMenu();
+            }}
+            onKeyDown={handleModelTriggerKeyDown}
+            className="flex min-h-[38px] w-full items-center gap-2 rounded-[6px] border px-2 py-1.5 text-left transition-colors hover:border-[var(--border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--bg-panel)]"
+            style={{
+              backgroundColor: "var(--bg-sunken)",
+              borderColor: modelMenuOpen
+                ? "var(--accent-blue)"
+                : "var(--border-subtle)",
+            }}
+          >
+            <span
+              className="h-1.5 w-1.5 shrink-0 rounded-full"
+              style={{
+                backgroundColor: detecting
+                  ? "var(--text-muted)"
+                  : selectedStatus.tone,
+              }}
+              aria-hidden="true"
+            />
+            <span className="min-w-0 flex-1">
+              <span
+                className="block truncate text-[13px] font-semibold leading-tight"
+                style={{ color: "var(--text-primary)" }}
+              >
+                {detecting ? "Detecting models…" : selectedProvider.displayName}
+              </span>
+              <span
+                className="mt-0.5 block truncate text-[10px] leading-tight"
                 style={{ color: "var(--text-secondary)" }}
               >
-                <Settings className="h-3 w-3" aria-hidden="true" />
-              </button>
+                {detecting
+                  ? "Scanning installed CLIs"
+                  : providerSubtitle(selectedProvider)}
+              </span>
+            </span>
+            {!detecting ? (
+              <span
+                className="shrink-0 rounded-[3px] px-1.5 py-0.5 text-[9px] font-semibold leading-none"
+                style={{
+                  backgroundColor: "var(--bg-elevated)",
+                  color: selectedStatus.tone,
+                }}
+              >
+                {selectedStatus.label}
+              </span>
+            ) : null}
+            <ChevronDown
+              className={`h-3.5 w-3.5 shrink-0 transition-transform ${
+                modelMenuOpen ? "rotate-180" : ""
+              }`}
+              aria-hidden="true"
+              style={{ color: "var(--text-secondary)" }}
+            />
+          </button>
 
-              {settingsOpen ? (
-                <div
-                  role="dialog"
-                  aria-label="Provider custom binary paths"
-                  className="absolute right-0 top-full z-30 mt-1.5 w-72 rounded-[6px] border p-3 shadow-xl"
-                  style={{
-                    backgroundColor: "var(--bg-elevated)",
-                    borderColor: "var(--border-strong)",
-                  }}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-semibold">
-                      Custom binary paths
-                    </h3>
-                    <button
-                      type="button"
-                      onClick={() => setSettingsOpen(false)}
-                      aria-label="Close provider settings"
-                      className="flex h-5 w-5 items-center justify-center rounded hover:opacity-80"
+          {modelMenuOpen ? (
+            <ul
+              id="ai-model-listbox"
+              role="listbox"
+              aria-label="AI models"
+              className="absolute left-0 right-0 top-full z-40 mt-1 max-h-72 overflow-y-auto rounded-[6px] border p-1 shadow-xl"
+              style={{
+                backgroundColor: "var(--bg-elevated)",
+                borderColor: "var(--border-strong)",
+              }}
+            >
+              {providerItems.map((provider, index) => {
+                const status = providerStatus(provider);
+                const selected = provider.id === selectedProviderId;
+                const highlighted = index === activeModelIndex;
+                const detail =
+                  provider.available && provider.authenticated !== false
+                    ? providerSubtitle(provider)
+                    : status.detail;
+                return (
+                  <li
+                    key={provider.id}
+                    id={`ai-model-option-${provider.id}`}
+                    role="option"
+                    aria-selected={selected}
+                    aria-label={`${provider.displayName} (${status.ariaLabel})`}
+                    title={status.detail}
+                    onMouseEnter={() => setActiveModelIndex(index)}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => selectProvider(provider.id)}
+                    className={[
+                      "flex cursor-pointer flex-col gap-0.5 rounded-[4px] px-2 py-1.5 text-left transition-colors",
+                      highlighted ? "bg-[var(--bg-panel)]" : "bg-transparent",
+                    ].join(" ")}
+                    style={{ color: "var(--text-primary)" }}
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span
+                        className="h-1.5 w-1.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: status.tone }}
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0 flex-1 truncate text-[12px] font-semibold">
+                        {provider.displayName}
+                      </span>
+                      <span
+                        className="shrink-0 rounded-[3px] px-1.5 py-0.5 text-[9px] font-semibold leading-none"
+                        style={{
+                          backgroundColor: "var(--bg-surface)",
+                          color: status.tone,
+                        }}
+                      >
+                        {status.label}
+                      </span>
+                      <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">
+                        {selected ? (
+                          <Check
+                            className="h-3 w-3"
+                            aria-hidden="true"
+                            style={{ color: "var(--accent-blue)" }}
+                          />
+                        ) : null}
+                      </span>
+                    </span>
+                    <span
+                      className="block truncate pl-3 text-[10px] leading-tight"
                       style={{ color: "var(--text-muted)" }}
                     >
-                      <X className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                  <p
-                    className="mt-1 text-[11px] leading-relaxed"
-                    style={{ color: "var(--text-secondary)" }}
-                  >
-                    Override the executable used to detect each desktop agent.
-                  </p>
-
-                  <div className="mt-2.5 space-y-2">
-                    {providerItems.map((provider) => (
-                      <label key={provider.id} className="block">
-                        <span
-                          className="mb-0.5 block text-[11px] font-medium"
-                          style={{ color: "var(--text-secondary)" }}
-                        >
-                          {provider.displayName}
-                        </span>
-                        <input
-                          type="text"
-                          value={draftPaths[provider.id] ?? ""}
-                          onChange={(event) =>
-                            setDraftPaths((previous) => ({
-                              ...previous,
-                              [provider.id]: event.target.value,
-                            }))
-                          }
-                          aria-label={`Custom binary path for ${provider.displayName}`}
-                          placeholder={provider.binaryName}
-                          className="w-full rounded-[4px] border px-2 py-1 text-xs outline-none"
-                          style={{
-                            backgroundColor: "var(--bg-canvas)",
-                            borderColor: "var(--border-subtle)",
-                            color: "var(--text-primary)",
-                          }}
-                        />
-                      </label>
-                    ))}
-                  </div>
-
-                  {onOpenSettings ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSettingsOpen(false);
-                        onOpenSettings();
-                      }}
-                      className="mt-2.5 w-full rounded-[4px] border px-2 py-1 text-[11px] font-medium transition-colors hover:opacity-80"
-                      style={{
-                        backgroundColor: "var(--bg-surface)",
-                        borderColor: "var(--border-subtle)",
-                        color: "var(--text-secondary)",
-                      }}
-                    >
-                      Open app settings
-                    </button>
-                  ) : null}
-
-                  <div className="mt-2.5 flex items-center justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setDraftPaths({})}
-                      className="rounded-[4px] border px-2 py-1 text-[11px] font-medium transition-colors hover:opacity-80"
-                      style={{
-                        backgroundColor: "var(--bg-surface)",
-                        borderColor: "var(--border-subtle)",
-                        color: "var(--text-secondary)",
-                      }}
-                    >
-                      Clear
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleSaveCustomPaths}
-                      className="rounded-[4px] px-2.5 py-1 text-[11px] font-semibold"
-                      style={{
-                        backgroundColor: "var(--accent-blue)",
-                        color: "white",
-                      }}
-                    >
-                      Save &amp; redetect
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          </div>
+                      {detail}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
         </div>
 
         {providerError ? (
@@ -1132,14 +1344,122 @@ export function AiChatPane({
           <p
             role="note"
             title={selectedInstallHint}
-            className="flex items-center gap-1.5 px-0.5 text-[10px] leading-snug"
+            className="flex items-start gap-1.5 px-0.5 text-[10px] leading-snug"
             style={{ color: "var(--text-muted)" }}
           >
-            <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+            <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center">
               <Info className="h-3 w-3" aria-hidden="true" />
             </span>
-            <span className="truncate">{selectedInstallHint}</span>
+            <span className="min-w-0 break-words">{selectedInstallHint}</span>
           </p>
+        ) : null}
+
+        {settingsOpen ? (
+          <div
+            ref={settingsPanelRef}
+            id="provider-settings-panel"
+            role="dialog"
+            aria-label="Provider custom binary paths"
+            className="absolute left-2 right-2 top-full z-40 mt-1 max-h-[min(70vh,420px)] overflow-y-auto rounded-[6px] border p-3 shadow-xl"
+            style={{
+              backgroundColor: "var(--bg-elevated)",
+              borderColor: "var(--border-strong)",
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold">Custom binary paths</h3>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen(false)}
+                aria-label="Close provider settings"
+                className="flex h-6 w-6 items-center justify-center rounded-[4px] transition-colors hover:bg-[var(--bg-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)]"
+                style={{ color: "var(--text-muted)" }}
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+            <p
+              className="mt-1 text-[11px] leading-relaxed"
+              style={{ color: "var(--text-secondary)" }}
+            >
+              Override the executable used to detect each desktop agent.
+            </p>
+
+            <div className="mt-2.5 space-y-2">
+              {providerItems.map((provider) => (
+                <label key={provider.id} className="block">
+                  <span
+                    className="mb-0.5 block text-[11px] font-medium"
+                    style={{ color: "var(--text-secondary)" }}
+                  >
+                    {provider.displayName}
+                  </span>
+                  <input
+                    type="text"
+                    value={draftPaths[provider.id] ?? ""}
+                    onChange={(event) =>
+                      setDraftPaths((previous) => ({
+                        ...previous,
+                        [provider.id]: event.target.value,
+                      }))
+                    }
+                    aria-label={`Custom binary path for ${provider.displayName}`}
+                    placeholder={provider.binaryName}
+                    className="w-full rounded-[4px] border px-2 py-1 text-xs focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)]"
+                    style={{
+                      backgroundColor: "var(--bg-canvas)",
+                      borderColor: "var(--border-subtle)",
+                      color: "var(--text-primary)",
+                    }}
+                  />
+                </label>
+              ))}
+            </div>
+
+            {onOpenSettings ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setSettingsOpen(false);
+                  onOpenSettings();
+                }}
+                className="mt-2.5 w-full rounded-[4px] border px-2 py-1 text-[11px] font-medium transition-colors hover:bg-[var(--bg-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)]"
+                style={{
+                  backgroundColor: "var(--bg-surface)",
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-secondary)",
+                }}
+              >
+                Open app settings
+              </button>
+            ) : null}
+
+            <div className="mt-2.5 flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setDraftPaths({})}
+                className="rounded-[4px] border px-2 py-1 text-[11px] font-medium transition-colors hover:bg-[var(--bg-surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)]"
+                style={{
+                  backgroundColor: "var(--bg-surface)",
+                  borderColor: "var(--border-subtle)",
+                  color: "var(--text-secondary)",
+                }}
+              >
+                Clear
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveCustomPaths}
+                className="rounded-[4px] px-2.5 py-1 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--bg-elevated)]"
+                style={{
+                  backgroundColor: "var(--accent-blue)",
+                  color: "white",
+                }}
+              >
+                Save &amp; redetect
+              </button>
+            </div>
+          </div>
         ) : null}
       </div>
 
@@ -1174,7 +1494,7 @@ export function AiChatPane({
                   type="button"
                   onClick={() => handleStarterPrompt(starter)}
                   title="Use starter prompt"
-                  className="w-full rounded-[5px] border px-2.5 py-2 text-left text-xs transition-colors hover:bg-[var(--bg-elevated)]"
+                  className="w-full rounded-[5px] border px-2.5 py-2 text-left text-xs transition-colors hover:bg-[var(--bg-elevated)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)]"
                   style={{
                     backgroundColor: "var(--bg-surface)",
                     borderColor: "var(--border-subtle)",
@@ -1252,7 +1572,7 @@ export function AiChatPane({
         ) : null}
 
         <div
-          className="rounded-[6px] border"
+          className="rounded-[6px] border focus-within:ring-2 focus-within:ring-[var(--accent-blue)]"
           style={{
             backgroundColor: "var(--bg-sunken)",
             borderColor: "var(--border-subtle)",
@@ -1268,7 +1588,7 @@ export function AiChatPane({
               onClick={() => setIncludePlayheadContext((value) => !value)}
               title="Include current playhead time in the agent prompt"
               className={[
-                "inline-flex h-5 items-center gap-1 rounded-[4px] px-1.5 text-[10px] font-medium transition-colors focus:outline-none",
+                "inline-flex h-5 items-center gap-1 rounded-[4px] px-1.5 text-[10px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)]",
                 includePlayheadContext
                   ? "bg-[var(--accent-blue)] text-white"
                   : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
@@ -1283,7 +1603,7 @@ export function AiChatPane({
               onClick={() => setIncludeSelectedClipContext((value) => !value)}
               title="Include selected clips in the agent prompt"
               className={[
-                "inline-flex h-5 items-center gap-1 rounded-[4px] px-1.5 text-[10px] font-medium transition-colors focus:outline-none",
+                "inline-flex h-5 items-center gap-1 rounded-[4px] px-1.5 text-[10px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)]",
                 includeSelectedClipContext
                   ? "bg-[var(--accent-blue)] text-white"
                   : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
@@ -1298,7 +1618,7 @@ export function AiChatPane({
               onClick={() => setIncludeTemplatesContext((value) => !value)}
               title="Include built-in template metadata in the agent prompt"
               className={[
-                "inline-flex h-5 items-center gap-1 rounded-[4px] px-1.5 text-[10px] font-medium transition-colors focus:outline-none",
+                "inline-flex h-5 items-center gap-1 rounded-[4px] px-1.5 text-[10px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)]",
                 includeTemplatesContext
                   ? "bg-[var(--accent-blue)] text-white"
                   : "bg-[var(--bg-elevated)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]",
@@ -1334,7 +1654,7 @@ export function AiChatPane({
                 disabled={extracting}
                 aria-label="Attach Reference Video"
                 title="Attach a reference video to copy style, motion, and pacing"
-                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] transition-colors hover:bg-[var(--bg-elevated)] disabled:opacity-60"
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[4px] transition-colors hover:bg-[var(--bg-elevated)] disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)]"
                 style={{
                   backgroundColor: referenceVideo
                     ? "var(--bg-elevated)"
@@ -1370,7 +1690,7 @@ export function AiChatPane({
                   onClick={() => void handleStop()}
                   disabled={stopping}
                   aria-label="Stop agent run"
-                  className="inline-flex h-6 items-center gap-1 rounded-[4px] border px-2 text-[11px] font-medium disabled:opacity-60"
+                  className="inline-flex h-6 items-center gap-1 rounded-[4px] border px-2 text-[11px] font-medium disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-danger)]"
                   style={{
                     backgroundColor: "var(--bg-elevated)",
                     borderColor: "var(--accent-danger)",
@@ -1388,7 +1708,7 @@ export function AiChatPane({
                 disabled={!canSend}
                 aria-label="Send prompt"
                 title="Send prompt (Enter)"
-                className="inline-flex h-6 items-center gap-1 rounded-[4px] bg-[var(--accent-blue)] px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-[var(--accent-blue-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-6 items-center gap-1 rounded-[4px] bg-[var(--accent-blue)] px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-[var(--accent-blue-hover)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-blue)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--bg-sunken)]"
               >
                 <Send className="h-3 w-3" aria-hidden="true" />
                 Send
