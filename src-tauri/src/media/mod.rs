@@ -35,9 +35,9 @@ pub fn asset_subdir(kind: TrackKind) -> &'static str {
         TrackKind::ACut => "a-cut",
         TrackKind::BCut => "b-cut",
         TrackKind::Voice => "voice",
-        // Motion graphics templates are not imported as source media; treating
-        // them as reference assets keeps the command total and predictable.
-        TrackKind::MotionGfx => "refs",
+        // Motion graphics templates and generic channels are not imported into
+        // A/B/Voice folders; placing them in refs keeps the command total.
+        TrackKind::MotionGfx | TrackKind::Channel => "refs",
     }
 }
 

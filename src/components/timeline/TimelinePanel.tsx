@@ -20,6 +20,7 @@ const FALLBACK_TRACK_META: Record<
   b_cut: { id: "track-bcut", name: "B-Cut" },
   a_cut: { id: "track-acut", name: "A-Cut" },
   voice: { id: "track-voice", name: "Voice" },
+  channel: { id: "track-channel", name: "Channel" },
 };
 
 function createFallbackTracks(): Track[] {

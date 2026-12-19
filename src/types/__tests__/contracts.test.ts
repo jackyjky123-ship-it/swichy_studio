@@ -7,12 +7,33 @@ import {
 } from "../agent";
 import { IPC_COMMANDS, IPC_EVENTS } from "../ipc";
 import {
+  BLEND_MODES,
   DEFAULT_CLIP_TRANSFORM,
+  DEFAULT_TRACK_KINDS,
   EASING_TYPES,
+  EFFECT_STRIP_TYPES,
+  STRIP_COLOR_TAGS,
+  STRIP_FILTERS,
+  STRIP_MODIFIER_TYPES,
+  STRIP_TYPES,
+  TEXT_ALIGNS,
+  TEXT_VALIGNS,
   TRACK_KIND_ORDER,
+  WIPE_TRANSITIONS,
+  type BlendMode,
   type Clip,
+  type EffectStripType,
+  type Marker,
   type ProjectManifest,
   type PropSchemaField,
+  type StripColorTag,
+  type StripCrop,
+  type StripEffect,
+  type StripFilter,
+  type StripModifier,
+  type StripModifierType,
+  type StripType,
+  type TextStripData,
   type TrackKind,
 } from "../project";
 import {
@@ -50,6 +71,157 @@ describe("Canonical Data Contracts", () => {
       "Zephyr",
     ]);
     expect(TTS_VOCAL_TAGS).toContain("<short pause>");
+  });
+
+  it("pins Blender-VSE strip, effect, blend, modifier, filter, and tag constants", () => {
+    expect(DEFAULT_TRACK_KINDS).toEqual([
+      "motion_gfx",
+      "b_cut",
+      "a_cut",
+      "voice",
+    ]);
+    expect(STRIP_TYPES).toEqual([
+      "movie",
+      "image",
+      "sound",
+      "text",
+      "color",
+      "adjustment",
+      "effect",
+      "motion",
+    ]);
+    expect(EFFECT_STRIP_TYPES).toEqual([
+      "crossfade",
+      "gamma_cross",
+      "wipe",
+      "add",
+      "subtract",
+      "multiply",
+      "alpha_over",
+      "alpha_under",
+      "color_mix",
+      "glow",
+      "gaussian_blur",
+      "speed",
+    ]);
+    expect(BLEND_MODES).toEqual([
+      "normal",
+      "alpha_over",
+      "add",
+      "multiply",
+      "screen",
+      "overlay",
+      "darken",
+      "lighten",
+      "soft_light",
+      "hard_light",
+      "difference",
+      "exclusion",
+      "color_dodge",
+      "color_burn",
+    ]);
+    expect(STRIP_MODIFIER_TYPES).toEqual(["brightness_contrast", "blur"]);
+    expect(STRIP_FILTERS).toEqual(["nearest", "bilinear", "bicubic"]);
+    expect(STRIP_COLOR_TAGS).toEqual([
+      "none",
+      "red",
+      "orange",
+      "yellow",
+      "green",
+      "blue",
+      "purple",
+    ]);
+    expect(WIPE_TRANSITIONS).toEqual(["single", "double", "iris", "clock"]);
+    expect(TEXT_ALIGNS).toEqual(["left", "center", "right"]);
+    expect(TEXT_VALIGNS).toEqual(["top", "middle", "bottom"]);
+  });
+
+  it("round-trips extended sequencer clip fields and markers with camelCase keys", () => {
+    const stripType: StripType = "text";
+    const blendMode: BlendMode = "soft_light";
+    const colorTag: StripColorTag = "purple";
+    const filter: StripFilter = "bicubic";
+    const effectType: EffectStripType = "gaussian_blur";
+    const modifierType: StripModifierType = "brightness_contrast";
+    const effect: StripEffect = { type: effectType, blur: 10, input1: "c-base" };
+    const text: TextStripData = {
+      text: "CutCode",
+      size: 64,
+      color: "#FFFFFF",
+      align: "center",
+      valign: "middle",
+      wrapWidth: 960,
+      outline: { width: 2, color: "#000000" },
+      shadow: { dx: 1, dy: 2, blur: 4, color: "rgba(0,0,0,0.4)" },
+    };
+    const modifiers: StripModifier[] = [
+      { id: "mod-1", type: modifierType, enabled: true, brightness: 0.1, contrast: 20 },
+    ];
+    const crop: StripCrop = { left: 4, right: 4, top: 2, bottom: 2 };
+    const markers: Marker[] = [
+      { id: "m-1", name: "Intro", time: 0, color: "#F59E0B" },
+    ];
+
+    const manifest: ProjectManifest = {
+      version: "1.0.0",
+      id: "proj-vse",
+      name: "VSE Roundtrip",
+      rootDir: "/tmp/vse",
+      width: 1920,
+      height: 1080,
+      fps: 30,
+      tracks: [
+        {
+          id: "track-ch-1",
+          kind: "channel",
+          name: "Channel 1",
+          muted: false,
+          hidden: false,
+          locked: false,
+          order: 0,
+          channel: 5,
+        },
+      ],
+      clips: [
+        {
+          id: "clip-vse",
+          trackId: "track-ch-1",
+          kind: "channel",
+          name: "Text Strip",
+          timelineStart: 2.25,
+          duration: 3.5,
+          sourceIn: 0,
+          transform: { ...DEFAULT_CLIP_TRANSFORM },
+          volume: 1,
+          stripType,
+          blendMode,
+          locked: false,
+          colorTag,
+          effect,
+          text,
+          modifiers,
+          filter,
+          flipX: true,
+          flipY: false,
+          crop,
+          saturation: 1.1,
+          multiply: 0.95,
+        },
+      ],
+      templates: [],
+      markers,
+      createdAt: "2026-12-19T00:00:00Z",
+      updatedAt: "2026-12-19T00:00:00Z",
+    };
+
+    const raw = JSON.stringify(manifest);
+    expect(raw).toContain('"blendMode":"soft_light"');
+    expect(raw).toContain('"stripType":"text"');
+    expect(raw).toContain('"timelineStart":2.25');
+    expect(raw).toContain('"colorTag":"purple"');
+    expect(raw).toContain('"flipX":true');
+    expect(raw).toContain('"wrapWidth":960');
+    expect(JSON.parse(raw)).toEqual(manifest);
   });
 
   it("pins all 19 IPC command names and all 6 IPC event names", () => {

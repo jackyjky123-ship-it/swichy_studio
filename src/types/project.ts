@@ -1,11 +1,153 @@
-export type TrackKind = "motion_gfx" | "b_cut" | "a_cut" | "voice";
+/**
+ * Track kind.
+ *
+ * The four legacy kinds (`motion_gfx`, `b_cut`, `a_cut`, `voice`) keep their
+ * original colors and top-to-bottom order. Generic `"channel"` tracks use
+ * neutral Blender strip grey (`--bg-elevated` fill / `--text-secondary`).
+ */
+export type TrackKind = "motion_gfx" | "b_cut" | "a_cut" | "voice" | "channel";
 
-export const TRACK_KIND_ORDER: readonly TrackKind[] = [
+/** Default legacy track kinds in top-to-bottom UI order. */
+export const TRACK_KIND_ORDER: readonly Exclude<TrackKind, "channel">[] = [
   "motion_gfx",
   "b_cut",
   "a_cut",
   "voice",
 ] as const;
+
+export const DEFAULT_TRACK_KINDS: readonly TrackKind[] = TRACK_KIND_ORDER;
+
+export const STRIP_TYPES = [
+  "movie",
+  "image",
+  "sound",
+  "text",
+  "color",
+  "adjustment",
+  "effect",
+  "motion",
+] as const;
+export type StripType = (typeof STRIP_TYPES)[number];
+
+export const EFFECT_STRIP_TYPES = [
+  "crossfade",
+  "gamma_cross",
+  "wipe",
+  "add",
+  "subtract",
+  "multiply",
+  "alpha_over",
+  "alpha_under",
+  "color_mix",
+  "glow",
+  "gaussian_blur",
+  "speed",
+] as const;
+export type EffectStripType = (typeof EFFECT_STRIP_TYPES)[number];
+
+export const BLEND_MODES = [
+  "normal",
+  "alpha_over",
+  "add",
+  "multiply",
+  "screen",
+  "overlay",
+  "darken",
+  "lighten",
+  "soft_light",
+  "hard_light",
+  "difference",
+  "exclusion",
+  "color_dodge",
+  "color_burn",
+] as const;
+export type BlendMode = (typeof BLEND_MODES)[number];
+
+export const STRIP_MODIFIER_TYPES = [
+  "brightness_contrast",
+  "blur",
+] as const;
+export type StripModifierType = (typeof STRIP_MODIFIER_TYPES)[number];
+
+export const STRIP_FILTERS = ["nearest", "bilinear", "bicubic"] as const;
+export type StripFilter = (typeof STRIP_FILTERS)[number];
+
+export const STRIP_COLOR_TAGS = [
+  "none",
+  "red",
+  "orange",
+  "yellow",
+  "green",
+  "blue",
+  "purple",
+] as const;
+export type StripColorTag = (typeof STRIP_COLOR_TAGS)[number];
+
+export const WIPE_TRANSITIONS = ["single", "double", "iris", "clock"] as const;
+export type WipeTransition = (typeof WIPE_TRANSITIONS)[number];
+
+export const TEXT_ALIGNS = ["left", "center", "right"] as const;
+export type TextAlign = (typeof TEXT_ALIGNS)[number];
+
+export const TEXT_VALIGNS = ["top", "middle", "bottom"] as const;
+export type TextValign = (typeof TEXT_VALIGNS)[number];
+
+export interface StripEffect {
+  type: EffectStripType;
+  power?: number;
+  angle?: number;
+  transition?: WipeTransition;
+  blur?: number;
+  speed?: number;
+  input1?: string;
+  input2?: string;
+}
+
+export interface TextOutline {
+  width: number;
+  color: string;
+}
+
+export interface TextShadow {
+  dx: number;
+  dy: number;
+  blur: number;
+  color: string;
+}
+
+export interface TextStripData {
+  text: string;
+  size: number;
+  color: string;
+  align: TextAlign;
+  valign?: TextValign;
+  wrapWidth?: number;
+  outline?: TextOutline;
+  shadow?: TextShadow;
+}
+
+export interface StripModifier {
+  id: string;
+  type: StripModifierType;
+  enabled: boolean;
+  brightness?: number;
+  contrast?: number;
+  blur?: number;
+}
+
+export interface StripCrop {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+export interface Marker {
+  id: string;
+  name: string;
+  time: number;
+  color?: string;
+}
 
 export type ToolMode = "select" | "split";
 
@@ -44,6 +186,10 @@ export interface Keyframe {
   easing: EasingType;
 }
 
+/**
+ * Spatial transform and compositing opacity for a strip.
+ * `opacity` is reused as Blender's `blend_alpha` — do not add a second opacity field.
+ */
 export interface ClipTransform {
   x: number;
   y: number;
@@ -103,8 +249,32 @@ export interface Clip {
   fadeOut?: number;
   waveformPeaks?: number[];
   keyframes?: Partial<Record<KeyframableProperty, Keyframe[]>>;
+  /**
+   * Optional strip accent color. For `"color"` strips this field is reused as
+   * the solid fill color (do not introduce a separate `backgroundColor` field).
+   * Text strip color lives in `text.color`.
+   */
   color?: string;
   notes?: string;
+  /** Inferred when absent: motion_gfx -> "motion", voice -> "sound", image ext -> "image", else "movie". */
+  stripType?: StripType;
+  /** Defaults to `"normal"`. */
+  blendMode?: BlendMode;
+  locked?: boolean;
+  /** Defaults to `"none"`. */
+  colorTag?: StripColorTag;
+  effect?: StripEffect;
+  text?: TextStripData;
+  modifiers?: StripModifier[];
+  /** Defaults to `"bilinear"`. */
+  filter?: StripFilter;
+  flipX?: boolean;
+  flipY?: boolean;
+  crop?: StripCrop;
+  /** Defaults to `1`. */
+  saturation?: number;
+  /** Defaults to `1`. */
+  multiply?: number;
 }
 
 export interface Track {
@@ -115,6 +285,8 @@ export interface Track {
   hidden: boolean;
   locked: boolean;
   order: number;
+  /** 1-based sequencer channel; higher composites on top. Derived from `order` when absent. */
+  channel?: number;
 }
 
 export interface ProjectManifest {
@@ -128,6 +300,7 @@ export interface ProjectManifest {
   tracks: Track[];
   clips: Clip[];
   templates: TemplateMeta[];
+  markers?: Marker[];
   createdAt: string;
   updatedAt: string;
 }

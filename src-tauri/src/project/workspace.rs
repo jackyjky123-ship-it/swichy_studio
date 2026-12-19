@@ -14,7 +14,9 @@
 //! All writes go through [`atomic_write`] (`.tmp` + rename) so the live file
 //! watcher never observes a half-written manifest.
 
-use crate::models::project::{MotionFileEntry, ProjectManifest, Track, TrackKind};
+use crate::models::project::{
+    normalize_manifest, normalized_manifest, MotionFileEntry, ProjectManifest, Track, TrackKind,
+};
 use chrono::{DateTime, SecondsFormat, Utc};
 use std::collections::HashSet;
 use std::fs;
@@ -169,6 +171,7 @@ pub fn default_tracks() -> Vec<Track> {
         hidden: false,
         locked: false,
         order: order as i32,
+        channel: Some(4 - order as i32),
     })
     .collect()
 }
@@ -207,9 +210,13 @@ pub fn create_project(
         tracks: default_tracks(),
         clips: Vec::new(),
         templates: Vec::new(),
+        markers: None,
         created_at: now.clone(),
         updated_at: now,
     };
+
+    let mut manifest = manifest;
+    normalize_manifest(&mut manifest);
 
     let content = serialize_manifest(&manifest)?;
     atomic_write(&manifest_path, &content)?;
@@ -232,6 +239,7 @@ pub fn open_project(root_dir: impl AsRef<Path>) -> Result<ProjectManifest, Works
 
     let content = fs::read_to_string(&manifest_path)?;
     let mut manifest: ProjectManifest = serde_json::from_str(&content)?;
+    normalize_manifest(&mut manifest);
     validate_manifest(&manifest)?;
     manifest.root_dir = root.to_string_lossy().into_owned();
     Ok(manifest)
@@ -239,8 +247,9 @@ pub fn open_project(root_dir: impl AsRef<Path>) -> Result<ProjectManifest, Works
 
 /// Serialize a manifest in the exact on-disk format (pretty JSON + newline).
 pub fn serialize_manifest(manifest: &ProjectManifest) -> Result<String, WorkspaceError> {
-    validate_manifest(manifest)?;
-    let mut json = serde_json::to_string_pretty(manifest)?;
+    let normalized = normalized_manifest(manifest.clone());
+    validate_manifest(&normalized)?;
+    let mut json = serde_json::to_string_pretty(&normalized)?;
     json.push('\n');
     Ok(json)
 }
@@ -642,6 +651,19 @@ mod tests {
             keyframes: None,
             color: None,
             notes: None,
+            strip_type: None,
+            blend_mode: None,
+            locked: None,
+            color_tag: None,
+            effect: None,
+            text: None,
+            modifiers: None,
+            filter: None,
+            flip_x: None,
+            flip_y: None,
+            crop: None,
+            saturation: None,
+            multiply: None,
         });
         let err = save_project(&manifest).unwrap_err();
         assert!(matches!(err, WorkspaceError::InvalidProject(_)));

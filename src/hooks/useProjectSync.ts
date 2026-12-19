@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { normalizeManifest } from "../engine/normalizeManifest";
 import {
   onMotionFileChanged,
   onProjectExternalUpdate,
@@ -41,6 +42,7 @@ export function manifestContentSnapshot(manifest: ProjectManifest): string {
     tracks: manifest.tracks,
     clips: manifest.clips,
     templates: manifest.templates,
+    markers: manifest.markers,
     createdAt: manifest.createdAt,
   });
 }
@@ -140,8 +142,9 @@ export function useProjectSync(
       try {
         const stopProject = await onProjectExternalUpdate((incoming) => {
           if (cancelled) return;
-          externalSnapshotRef.current = manifestContentSnapshot(incoming);
-          applyExternalManifest(incoming);
+          const normalized = normalizeManifest(incoming);
+          externalSnapshotRef.current = manifestContentSnapshot(normalized);
+          applyExternalManifest(normalized);
         });
         if (cancelled) stopProject();
         else unlistenProject = stopProject;
@@ -204,7 +207,7 @@ export function useProjectSync(
     if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     saveTimerRef.current = setTimeout(() => {
       saveTimerRef.current = null;
-      saveProject(manifest)
+      saveProject(normalizeManifest(manifest))
         .then(() => {
           savedSnapshotRef.current = snapshot;
           setLastSavedAt(new Date().toISOString());

@@ -9,6 +9,7 @@ import type {
   PropValue,
   ToolMode,
 } from "../types/project";
+import { normalizeManifest } from "../engine/normalizeManifest";
 import {
   cloneClip,
   deleteClips,
@@ -239,6 +240,7 @@ function manifestComparable(manifest: ProjectManifest): unknown {
     tracks: manifest.tracks,
     clips: manifest.clips,
     templates: manifest.templates,
+    markers: manifest.markers,
     createdAt: manifest.createdAt,
   };
 }
@@ -338,7 +340,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     ...createInitialData(),
 
     loadProject: (manifest) => {
-      const cloned = cloneManifest(manifest);
+      const cloned = normalizeManifest(cloneManifest(manifest));
       set({
         ...createInitialData(),
         manifest: cloned,
@@ -352,7 +354,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
     },
 
     applyExternalManifest: (incoming) => {
-      const nextManifest = cloneManifest(incoming);
+      const nextManifest = normalizeManifest(cloneManifest(incoming));
       const state = get();
       if (!state.manifest) {
         const duration = getTimelineDuration(nextManifest.clips);
@@ -549,7 +551,7 @@ export const useEditorStore = create<EditorState>()((set, get) => {
       const state = get();
       if (!state.manifest) return;
       const working = cloneManifest(state.manifest);
-      const next = updater(working);
+      const next = normalizeManifest(updater(working));
       commitNextManifest(next);
     },
 

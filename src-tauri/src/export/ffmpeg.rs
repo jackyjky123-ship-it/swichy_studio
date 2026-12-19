@@ -744,6 +744,7 @@ mod tests {
                     hidden: false,
                     locked: false,
                     order: 0,
+                    channel: None,
                 },
                 Track {
                     id: "track-bcut".to_string(),
@@ -753,6 +754,7 @@ mod tests {
                     hidden: false,
                     locked: false,
                     order: 1,
+                    channel: None,
                 },
                 Track {
                     id: "track-acut".to_string(),
@@ -762,6 +764,7 @@ mod tests {
                     hidden: false,
                     locked: false,
                     order: 2,
+                    channel: None,
                 },
                 Track {
                     id: "track-voice".to_string(),
@@ -771,10 +774,12 @@ mod tests {
                     hidden: false,
                     locked: false,
                     order: 3,
+                    channel: None,
                 },
             ],
             clips,
             templates: Vec::new(),
+            markers: None,
             created_at: "2026-12-17T00:00:00Z".to_string(),
             updated_at: "2026-12-17T00:00:00Z".to_string(),
         }
@@ -809,6 +814,19 @@ mod tests {
             keyframes: None,
             color: None,
             notes: None,
+            strip_type: None,
+            blend_mode: None,
+            locked: None,
+            color_tag: None,
+            effect: None,
+            text: None,
+            modifiers: None,
+            filter: None,
+            flip_x: None,
+            flip_y: None,
+            crop: None,
+            saturation: None,
+            multiply: None,
         }
     }
 

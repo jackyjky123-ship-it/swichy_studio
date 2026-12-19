@@ -3,6 +3,7 @@ import type { MouseEvent as ReactMouseEvent } from "react";
 import {
   Diamond,
   Film,
+  Layers,
   Mic,
   Music,
   Sparkles,
@@ -29,6 +30,7 @@ export const TRACK_COLOR_VAR: Record<TrackKind, string> = {
   b_cut: "var(--track-bcut)",
   a_cut: "var(--track-acut)",
   voice: "var(--track-voice)",
+  channel: "var(--text-secondary)",
 };
 
 export const TRACK_FILL_VAR: Record<TrackKind, string> = {
@@ -36,6 +38,7 @@ export const TRACK_FILL_VAR: Record<TrackKind, string> = {
   b_cut: "var(--track-bcut-fill)",
   a_cut: "var(--track-acut-fill)",
   voice: "var(--track-voice-fill)",
+  channel: "var(--bg-elevated)",
 };
 
 const KIND_ICONS = {
@@ -43,6 +46,7 @@ const KIND_ICONS = {
   b_cut: Film,
   a_cut: Music,
   voice: Mic,
+  channel: Layers,
 } as const;
 
 const KIND_LABELS: Record<TrackKind, string> = {
@@ -50,6 +54,7 @@ const KIND_LABELS: Record<TrackKind, string> = {
   b_cut: "B-Cut",
   a_cut: "A-Cut",
   voice: "Voice",
+  channel: "Channel",
 };
 
 const FALLBACK_WAVEFORM = Array.from(

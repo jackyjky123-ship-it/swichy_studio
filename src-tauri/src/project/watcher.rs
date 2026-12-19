@@ -5,7 +5,7 @@
 //! Writes performed by the studio itself are registered in a short-lived
 //! SHA-256 suppression cache so they never echo back as "external" updates.
 
-use crate::models::project::{MotionFileEntry, ProjectManifest};
+use crate::models::project::{normalize_manifest, MotionFileEntry, ProjectManifest};
 use crate::project::workspace::{self, MOTION_DIR_NAME, PROJECT_FILE_NAME};
 use chrono::{DateTime, SecondsFormat, Utc};
 use notify::{Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
@@ -236,7 +236,8 @@ fn process_path(
         if suppression.is_suppressed(&normalized, &content) {
             return None;
         }
-        let manifest: ProjectManifest = serde_json::from_str(&content).ok()?;
+        let mut manifest: ProjectManifest = serde_json::from_str(&content).ok()?;
+        normalize_manifest(&mut manifest);
         return Some(ProjectWatchEvent::ProjectUpdated(manifest));
     }
 

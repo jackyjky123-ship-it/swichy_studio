@@ -1299,6 +1299,7 @@ mod tests {
             tracks: Vec::new(),
             clips: Vec::new(),
             templates: Vec::new(),
+            markers: None,
             created_at: "2026-12-14T00:00:00Z".to_string(),
             updated_at: "2026-12-14T00:00:00Z".to_string(),
         }
