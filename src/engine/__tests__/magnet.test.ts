@@ -217,6 +217,140 @@ describe("computeMagneticSnap", () => {
     );
     expect(result.snapped).toBe(false);
   });
+
+  it("snaps to marker times when markers are enabled", () => {
+    const markers = [{ id: "m1", name: "Beat", time: 7.5 }];
+    const snapped = computeMagneticSnap(
+      baseOptions({
+        originalStart: 5,
+        delta: 2.4,
+        markers,
+        snapToMarkers: true,
+        snapToZero: false,
+      })
+    );
+    expect(snapped.snapped).toBe(true);
+    expect(snapped.targetType).toBe("marker");
+    expect(snapped.guideTime).toBeCloseTo(7.5, 9);
+    expect(snapped.start).toBeCloseTo(7.5, 9);
+
+    const disabled = computeMagneticSnap(
+      baseOptions({
+        originalStart: 5,
+        delta: 2.4,
+        markers,
+        snapToMarkers: false,
+        snapToZero: false,
+      })
+    );
+    expect(disabled.snapped).toBe(false);
+  });
+
+  it("emits currentFrame target type when snapToCurrentFrame is true", () => {
+    const result = computeMagneticSnap(
+      baseOptions({
+        originalStart: 5,
+        delta: 2.9,
+        playheadTime: 8,
+        snapToCurrentFrame: true,
+      })
+    );
+    expect(result.snapped).toBe(true);
+    expect(result.targetType).toBe("currentFrame");
+    expect(result.guideTime).toBe(8);
+  });
+
+  it("snaps to timeline frame range start (0) and end", () => {
+    const neighbor = makeClip("n", 4, 8); // end at 12
+    const toStart = computeMagneticSnap(
+      baseOptions({
+        originalStart: 0.15,
+        delta: 0,
+        clips: [neighbor],
+        snapToFrameRange: true,
+      })
+    );
+    expect(toStart.snapped).toBe(true);
+    expect(toStart.targetType).toBe("frameRange");
+    expect(toStart.guideTime).toBe(0);
+
+    const toEnd = computeMagneticSnap(
+      baseOptions({
+        originalStart: 9.8,
+        delta: 0,
+        duration: 2.1, // end at 11.9 -> frameEnd 12
+        clips: [neighbor],
+        snapToFrameRange: true,
+        threshold: 0.25,
+      })
+    );
+    expect(toEnd.snapped).toBe(true);
+    expect(toEnd.edge).toBe("end");
+    expect(toEnd.targetType).toBe("frameRange");
+    expect(toEnd.guideTime).toBe(12);
+  });
+
+  it("restricts candidates to the same channel when allChannels is false", () => {
+    const sameTrack: Clip = { ...makeClip("same", 15, 2), trackId: "track-a" };
+    const otherTrack: Clip = { ...makeClip("other", 8, 2), trackId: "track-b" };
+    const dragged: Clip = { ...makeClip("dragged", 5, 2), trackId: "track-a" };
+
+    const sameOnly = computeMagneticSnap(
+      baseOptions({
+        clipId: "dragged",
+        originalStart: 5,
+        delta: 2.9, // start at 7.9, end at 9.9 (near otherTrack 8, far from sameTrack 15)
+        clips: [dragged, sameTrack, otherTrack],
+        allChannels: false,
+        snapToZero: false,
+      })
+    );
+    expect(sameOnly.snapped).toBe(false);
+
+    const allCh = computeMagneticSnap(
+      baseOptions({
+        clipId: "dragged",
+        originalStart: 5,
+        delta: 2.9,
+        clips: [dragged, sameTrack, otherTrack],
+        allChannels: true,
+        snapToZero: false,
+      })
+    );
+    expect(allCh.snapped).toBe(true);
+    expect(allCh.targetClipId).toBe("other");
+  });
+
+  it("ignores muted and sound clips when requested", () => {
+    const mutedClip: Clip = { ...makeClip("muted", 8, 2), muted: true };
+    const soundClip: Clip = {
+      ...makeClip("sound", 8.1, 2),
+      kind: "voice",
+      stripType: "sound",
+    };
+
+    const skipMuted = computeMagneticSnap(
+      baseOptions({
+        originalStart: 5,
+        delta: 2.9,
+        clips: [mutedClip],
+        ignoreMuted: true,
+        snapToZero: false,
+      })
+    );
+    expect(skipMuted.snapped).toBe(false);
+
+    const skipSound = computeMagneticSnap(
+      baseOptions({
+        originalStart: 5,
+        delta: 3,
+        clips: [soundClip],
+        ignoreSound: true,
+        snapToZero: false,
+      })
+    );
+    expect(skipSound.snapped).toBe(false);
+  });
 });
 
 describe("pixelThresholdToSeconds", () => {

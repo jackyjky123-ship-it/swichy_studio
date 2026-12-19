@@ -12,6 +12,7 @@ import { useEditorStore } from "../../store/useEditorStore";
 import type { Clip, ProjectManifest } from "../../types/project";
 import { resolveClipStateAtTime } from "../../engine/keyframes";
 import { renderMotion } from "../../engine/motionRunner";
+import { resolveActiveClips as resolveSequencerActiveClips } from "../../engine/sequencer";
 import { getTimelineDuration } from "../../engine/timelineOps";
 import { BUILTIN_TEMPLATES } from "../../templates/builtinTemplates";
 import { convertFileSrc } from "../../lib/tauriBridge";
@@ -54,7 +55,6 @@ export interface DrawMotionFrameOptions {
   drawPlaceholders?: boolean;
 }
 
-const BOUNDARY_EPSILON = 1e-9;
 const MOTION_ACCENT = "#38BDF8";
 const AMBER_ACCENT = "#F59E0B";
 
@@ -79,27 +79,13 @@ function formatErrorMessage(error: unknown): string {
  * Return clips active on the timeline at `time`.
  * Intervals are half-open: a clip is active for
  * `[timelineStart, timelineStart + duration)`.
+ * Delegates to the shared sequencer evaluation engine.
  */
 export function resolveActiveClips(
   clips: readonly Clip[],
   time: number
 ): Clip[] {
-  if (!Array.isArray(clips) || clips.length === 0) return [];
-  if (typeof time !== "number" || !Number.isFinite(time)) return [];
-  const active: Clip[] = [];
-  for (const clip of clips) {
-    if (!clip) continue;
-    const start = clip.timelineStart;
-    const duration = clip.duration;
-    if (!Number.isFinite(start) || !Number.isFinite(duration) || duration <= 0) {
-      continue;
-    }
-    const end = start + duration;
-    if (time >= start - BOUNDARY_EPSILON && time < end - BOUNDARY_EPSILON) {
-      active.push(clip);
-    }
-  }
-  return active;
+  return resolveSequencerActiveClips(clips, time);
 }
 
 /** Alias for {@link resolveActiveClips}. */
