@@ -462,6 +462,7 @@ describe("agent guide generator", () => {
     expect(guide).not.toContain("{{project_name}}");
     expect(guide).toContain("project.json");
     expect(guide).toContain(".ai-editor/AGENT_GUIDE.md");
+    expect(guide).toContain(".ai-editor/skills/cutcode-video-editor/SKILL.md");
     expect(guide).toContain("motion/");
     expect(guide).toContain("export function render");
     expect(guide).toContain("MotionRenderState");

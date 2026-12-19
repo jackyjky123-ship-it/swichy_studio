@@ -8,6 +8,7 @@
 //! templates/              reusable template definitions
 //! assets/{a-cut,b-cut,voice,refs}/
 //! .ai-editor/AGENT_GUIDE.md
+//! .ai-editor/skills/cutcode-video-editor/  (bundled AI editing skill)
 //! ```
 //!
 //! All writes go through [`atomic_write`] (`.tmp` + rename) so the live file
@@ -54,8 +55,25 @@ assets/a-cut/         Primary camera footage (A-Cut track)
 assets/b-cut/         B-roll footage (B-Cut track)
 assets/voice/         Voice-over / TTS audio (Voice track)
 assets/refs/          Reference videos for AI inspiration
-.ai-editor/           Agent metadata (this guide, caches)
+.ai-editor/           Agent metadata (this guide, caches, skill)
+.ai-editor/skills/cutcode-video-editor/
+                      Bundled AI video-editing skill (SKILL.md + references/)
 ```
+
+## AI editing skill
+
+Before editing a project, read `.ai-editor/skills/cutcode-video-editor/SKILL.md`
+and load the relevant reference in
+`.ai-editor/skills/cutcode-video-editor/references/`:
+
+- `footage-editing.md` — cut/trim/split/layer footage, audio, captions, and
+  matching a reference storyboard.
+- `motion-graphics.md` — Canvas2D motion-graphics contract, helpers, and recipes.
+- `keyframes.md` — keyframe schema, easings, timing patterns, and split/trim
+  remapping.
+- `templates-and-export.md` — built-in/custom templates and what the MP4 export
+  actually renders.
+- `troubleshooting.md` — validation checklist and common error fixes.
 
 ## project.json rules
 
@@ -102,6 +120,10 @@ export function render(ctx: CanvasRenderingContext2D, state: MotionRenderState):
   temporary file and rename it over the original to avoid partial reads.
 - After editing a motion module, touch `project.json` (or wait for the app's
   hot-reload poll) to refresh the preview.
+- Export limits: `motion_gfx` overlays and static audio `volume`/`fadeIn`/
+  `fadeOut` are rendered into the exported MP4; A/B transforms/keyframes and
+  `volume` keyframes are preview-only. Use a short `motion_gfx` overlay for
+  exported transitions.
 "#;
 
 #[derive(Debug, Error)]
@@ -195,6 +217,7 @@ pub fn create_project(
         &root.join(".ai-editor").join("AGENT_GUIDE.md"),
         &agent_guide(name),
     )?;
+    crate::agents::skill::ensure_project_skill_files(&root)?;
 
     Ok(manifest)
 }
@@ -535,6 +558,13 @@ mod tests {
         let guide = fs::read_to_string(root.join(".ai-editor/AGENT_GUIDE.md")).unwrap();
         assert!(guide.contains("My Project"));
         assert!(guide.contains("motion/"));
+        assert!(guide.contains(".ai-editor/skills/cutcode-video-editor/SKILL.md"));
+
+        for (relative, content) in crate::agents::skill::SKILL_FILES {
+            let path = crate::agents::skill::skill_file_path(&root, relative);
+            assert!(path.is_file(), "missing skill file {}", path.display());
+            assert_eq!(fs::read_to_string(&path).unwrap(), *content);
+        }
 
         let raw = fs::read_to_string(project_file(&root)).unwrap();
         assert!(raw.ends_with('\n'));

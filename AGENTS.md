@@ -6,6 +6,7 @@ CutCode Studio is a Tauri v2 desktop AI video editor (React 19 + TypeScript + Vi
 
 - All 13 tasks (Waves 0–3) are complete.
 - Rust backend modules are implemented in `src-tauri/src/{models,project,media,export,agents,tts}/`. Frontend engines live in `src/engine/`, `src/store/useEditorStore.ts`, and `src/templates/`. Studio panels live in `src/components/{layout,terminal,preview,chat,properties,tts,timeline,templates}/`.
+- AI agents get a bundled editing skill from `skills/cutcode-video-editor/` (embedded via `include_str!` in `src-tauri/src/agents/skill.rs`). It is materialized to `<project>/.ai-editor/skills/cutcode-video-editor/` on project creation and before every agent run, and the prompt preamble points at it plus `.ai-editor/CONTEXT.md`.
 - All 19 Tauri commands + managed states (`ProjectWatcherState`, `AgentState`) are registered in `lib.rs`.
 - `src/App.tsx` renders `AppShell` (resizable 4-zone studio with instant demo project, shortcuts, and live project sync hooks in `src/hooks/`).
 - `graphify-out/` is generated output; don't hand-edit it.
@@ -34,6 +35,7 @@ There is no ESLint/Prettier setup or `lint` script; typechecking (`tsc`) and `cl
 - Contracts are duplicated deliberately: `src/types/*.ts` ↔ `src-tauri/src/models/*.rs`, using camelCase JSON (with snake_case enum wire values such as `TrackKind`). IPC names live in `src/types/ipc.ts`.
 - `src/types/__tests__/contracts.test.ts` pins exactly 19 command names, 6 event names, enum values, and TTS constants. Update Rust, TS, and this test together when changing contracts.
 - Vite ignores `src-tauri/**`; Rust checks must be run separately.
+- Edit the bundled AI skill only under `skills/cutcode-video-editor/`; the copies under a project's `.ai-editor/skills/` are generated and ignored by git. Keep the prompt preamble in `src-tauri/src/agents/skill.rs`, the skill docs, and the `AGENT_GUIDE` templates in sync.
 
 ## Conventions and gotchas
 

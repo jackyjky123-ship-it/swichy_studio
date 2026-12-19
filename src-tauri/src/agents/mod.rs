@@ -13,6 +13,7 @@ pub mod context_builder;
 pub mod dispatcher;
 pub mod providers;
 pub mod pty_manager;
+pub mod skill;
 
 use std::collections::HashMap;
 use std::path::PathBuf;

@@ -18,6 +18,7 @@ use crate::models::agent::{
 use super::context_builder;
 use super::providers;
 use super::pty_manager;
+use super::skill;
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex
@@ -1079,8 +1080,15 @@ where
     let resolved_root = resolve_project_workspace(&request.project_root);
     let project_root = resolved_root.as_path();
     context_builder::write_context_file(project_root, &request)?;
+    skill::ensure_project_skill_files(project_root).map_err(|err| {
+        format!(
+            "Failed to write CutCode editing skill to {}: {err}",
+            project_root.join(skill::SKILL_RELATIVE_DIR).display()
+        )
+    })?;
 
-    let args = providers::build_prompt_args(request.provider_id, &request.prompt);
+    let prompt = skill::build_agent_prompt(&request.prompt);
+    let args = providers::build_prompt_args(request.provider_id, &prompt);
     let mut command = Command::new(&binary);
     command
         .args(&args)
@@ -1621,6 +1629,19 @@ mod tests {
         assert!(context_path.exists());
         let context = std::fs::read_to_string(&context_path).unwrap();
         assert!(context.contains("Parser Test Project"));
+        assert!(context.contains(skill::SKILL_ENTRY_RELATIVE));
+
+        assert!(temp
+            .path()
+            .join(skill::SKILL_RELATIVE_DIR)
+            .join("SKILL.md")
+            .is_file());
+        assert!(temp
+            .path()
+            .join(skill::SKILL_RELATIVE_DIR)
+            .join("references")
+            .join("motion-graphics.md")
+            .is_file());
 
         let deadline = Instant::now() + Duration::from_secs(2);
         while registry.contains("run-test") && Instant::now() < deadline {
@@ -1628,6 +1649,51 @@ mod tests {
         }
         assert!(!registry.contains("run-test"));
         assert_eq!(registry.active_count(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn dispatch_injects_skill_and_context_paths_into_cli_prompt() {
+        let temp = tempfile::tempdir().unwrap();
+        let arg_file = temp.path().join("captured-args.txt");
+        let script = temp.path().join("fake-claude");
+        let body = format!(
+            concat!(
+                "#!/bin/sh\n",
+                "printf '%s\\n' \"$@\" > '{}'\n",
+                "printf '%s\\n' '{{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"result\":\"Done\"}}'\n",
+            ),
+            arg_file.to_string_lossy()
+        );
+        make_executable_script(&script, &body);
+
+        let registry = Arc::new(RunRegistry::new());
+        let request = sample_request(
+            &temp.path().to_string_lossy(),
+            Some(script.to_string_lossy().into_owned()),
+        );
+        spawn_agent_run(request, &registry, |_| {}).unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline {
+            if arg_file.exists() && !registry.contains("run-test") {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(!registry.contains("run-test"), "agent process did not finish");
+        let captured = std::fs::read_to_string(&arg_file).unwrap();
+        assert!(captured.contains("-p"));
+        assert!(captured.contains(".ai-editor/CONTEXT.md"));
+        assert!(captured.contains(skill::SKILL_ENTRY_RELATIVE));
+        assert!(captured.contains(".ai-editor/skills/cutcode-video-editor/references/"));
+        assert!(captured.contains("User request:\nDo the task"));
+        assert!(temp
+            .path()
+            .join(skill::SKILL_RELATIVE_DIR)
+            .join("references")
+            .join("keyframes.md")
+            .is_file());
     }
 
     #[cfg(unix)]

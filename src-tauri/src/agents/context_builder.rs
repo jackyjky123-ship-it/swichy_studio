@@ -90,10 +90,27 @@ pub fn build_context_markdown(request: &AgentPromptRequest) -> String {
         writeln!(out).unwrap();
     }
 
+    out.push_str("## Editing Skill\n");
+    out.push_str(
+        "Before editing, read `.ai-editor/skills/cutcode-video-editor/SKILL.md` and the relevant \
+reference under `.ai-editor/skills/cutcode-video-editor/references/`:\n\
+- `footage-editing.md` — cutting, trimming, splitting, layering, audio, captions, reference matching\n\
+- `motion-graphics.md` — Canvas2D motion module recipes and runtime contract\n\
+- `keyframes.md` — transform, prop, and volume keyframes\n\
+- `templates-and-export.md` — templates and exported-MP4 capabilities\n\
+- `troubleshooting.md` — validation checklist and errors\n\n",
+    );
+
     out.push_str("## Instructions\n");
     out.push_str(
         "Use the timeline snapshot above as the source of truth. Project state lives in `project.json`, \
-motion modules live under `motion/`, and edits should keep the project runnable in CutCode Studio.\n",
+motion modules live under `motion/`, and edits should keep the project runnable in CutCode Studio.\n\n\
+Keep `project.json` valid camelCase JSON and preserve existing ids. `motion/*.ts` modules must export \
+a named `render(ctx, state)` function, stay self-contained (no imports), and be deterministic (no \
+random or clock calls). Times are seconds; keyframe `time` and motion `state.time` are clip-local. \
+Make edits directly on disk (atomic write for `project.json`) and report what changed.\n\n\
+Export facts: `motion_gfx` overlays and static `volume`/`fadeIn`/`fadeOut` are rendered in the \
+exported MP4; A/B transforms/keyframes and `volume` keyframes are preview-only.\n",
     );
 
     out
@@ -622,6 +639,11 @@ mod tests {
         assert!(md.contains("reference.mp4"));
         assert!(md.contains(".ai-editor/reference_frames/ref_1_01.jpg"));
         assert!(md.contains(".ai-editor/reference_frames/ref_1_02.jpg"));
+
+        assert!(md.contains("## Editing Skill"));
+        assert!(md.contains(".ai-editor/skills/cutcode-video-editor/SKILL.md"));
+        assert!(md.contains("references/"));
+        assert!(md.contains("preview-only"));
     }
 
     #[test]

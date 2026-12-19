@@ -60,10 +60,27 @@ assets/a-cut/         Primary camera footage (A-Cut track)
 assets/b-cut/         B-roll footage (B-Cut track)
 assets/voice/         Voice-over / TTS audio (Voice track)
 assets/refs/          Reference videos for AI inspiration
-.ai-editor/           Agent metadata (this guide, caches)
+.ai-editor/           Agent metadata (this guide, caches, skill)
+.ai-editor/skills/cutcode-video-editor/
+                      Bundled AI video-editing skill (SKILL.md + references/)
 \`\`\`
 
 This guide is written to \`.ai-editor/AGENT_GUIDE.md\` when the project is created.
+
+## AI editing skill
+
+Before editing a project, read \`.ai-editor/skills/cutcode-video-editor/SKILL.md\`
+and load the relevant reference in
+\`.ai-editor/skills/cutcode-video-editor/references/\`:
+
+- \`footage-editing.md\` — cut/trim/split/layer footage, audio, captions, and
+  matching a reference storyboard.
+- \`motion-graphics.md\` — Canvas2D motion-graphics contract, helpers, and recipes.
+- \`keyframes.md\` — keyframe schema, easings, timing patterns, and split/trim
+  remapping.
+- \`templates-and-export.md\` — built-in/custom templates and what the MP4 export
+  actually renders.
+- \`troubleshooting.md\` — validation checklist and common error fixes.
 
 ## project.json rules
 
@@ -139,6 +156,10 @@ Each template id maps to \`motion/<id>.ts\` and can be inserted on the
   hot-reload poll) to refresh the preview.
 - Validate a module quickly by rendering it at \`progress = 0, 0.5, 1.0\`; a
   compile or runtime error will appear as a red "MOTION ERROR" diagnostic badge.
+- Export limits: \`motion_gfx\` overlays and static audio \`volume\`/\`fadeIn\`/
+  \`fadeOut\` are rendered into the exported MP4; A/B transforms/keyframes and
+  \`volume\` keyframes are preview-only. Use a short \`motion_gfx\` overlay for
+  exported transitions.
 `;
 
 function escapeRegExp(text: string): string {
