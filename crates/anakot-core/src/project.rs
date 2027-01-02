@@ -4,6 +4,7 @@
 use crate::background::BackgroundStripData;
 use crate::modifiers::{AudioModifier, ClipTransitions, TransitionPreset, VisualModifier};
 use crate::paint::PaintStripData;
+use crate::scene::{migrate_manifest_v2_to_v3, SceneStore, VectorCelTrack, VectorNodeId};
 use crate::shape::ShapeStripData;
 use crate::text_style::{sanitize_text_strip_data, TextDirection, TextFontStyle};
 use serde::de::DeserializeOwned;
@@ -984,6 +985,12 @@ pub struct Clip {
     pub shape: Option<ShapeStripData>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub paint: Option<PaintStripData>,
+    /// Root vector scene node ID referencing `ProjectManifest.scene` (v3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vector: Option<VectorNodeId>,
+    /// Cel-animation metadata for Paint clips stored inside `ProjectManifest.scene` (v3).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vector_cels: Option<VectorCelTrack>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<BackgroundStripData>,
     #[serde(
@@ -1108,6 +1115,8 @@ impl Clip {
             text: None,
             shape: None,
             paint: None,
+            vector: None,
+            vector_cels: None,
             background: None,
             modifiers: None,
             filter: None,
@@ -1203,6 +1212,9 @@ pub struct ProjectManifest {
     pub color_management: Option<ColorManagementSettings>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_font_family: Option<String>,
+    /// Project-level vector scene graph (omitted from JSON when empty).
+    #[serde(default, skip_serializing_if = "SceneStore::is_empty")]
+    pub scene: SceneStore,
     #[serde(default)]
     pub created_at: String,
     #[serde(default)]
@@ -1236,7 +1248,7 @@ pub fn infer_strip_type(clip: &Clip) -> StripType {
     if clip.shape.is_some() {
         return StripType::Shape;
     }
-    if clip.paint.is_some() {
+    if clip.paint.is_some() || clip.vector_cels.is_some() {
         return StripType::Paint;
     }
     if clip.motion_path().is_some() {
@@ -1250,6 +1262,9 @@ pub fn infer_strip_type(clip: &Clip) -> StripType {
     }
     if clip.meta_clips.is_some() {
         return StripType::Meta;
+    }
+    if clip.vector.is_some() {
+        return StripType::Shape;
     }
     match clip.kind {
         TrackKind::Audio => StripType::Sound,
@@ -1521,6 +1536,31 @@ pub fn normalize_manifest(manifest: &mut ProjectManifest) {
         }
         markers.sort_by(|a, b| a.time.total_cmp(&b.time));
     }
+
+    // Sanitize existing vector scene graph and clear dangling clip references.
+    manifest.scene.sanitize();
+    for clip in &mut manifest.clips {
+        if let Some(vid) = clip.vector {
+            if !manifest.scene.contains(vid) {
+                clip.vector = None;
+                clip.vector_cels = None;
+            }
+        }
+        if let Some(cels) = &mut clip.vector_cels {
+            if !manifest.scene.contains(cels.base_cel_id) {
+                clip.vector_cels = None;
+            } else {
+                cels.cels
+                    .retain(|entry| manifest.scene.contains(entry.root_node_id));
+                cels.sanitize();
+            }
+        }
+    }
+
+    // Dual-safe Phases 1–8 bridge: populate `manifest.scene` + `clip.vector`
+    // non-destructively while keeping legacy `shape`/`text`/`paint` fields intact.
+    migrate_manifest_v2_to_v3(manifest);
+    manifest.scene.sanitize();
 }
 
 /// Owned convenience wrapper around [`normalize_manifest`].
@@ -1709,6 +1749,7 @@ mod tests {
             preview_range: None,
             color_management: None,
             default_font_family: None,
+            scene: SceneStore::default(),
             created_at: String::new(),
             updated_at: String::new(),
         };
@@ -1803,6 +1844,7 @@ mod tests {
             preview_range: None,
             color_management: None,
             default_font_family: None,
+            scene: SceneStore::default(),
             created_at: String::new(),
             updated_at: String::new(),
         };

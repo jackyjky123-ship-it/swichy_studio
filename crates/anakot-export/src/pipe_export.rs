@@ -25,12 +25,11 @@ use crate::ffmpeg::{
 use crate::ExportError;
 use anakot_core::{
     channel_of_track, eval_easing, evaluate_clip_property_at, evaluate_motion_blur_modifiers,
-    evaluate_scene, evaluate_visual_modifiers_at, infer_strip_type, resolve_background_for_clip,
-    resolve_paint_at,
-    resolve_shape_for_clip, resolve_text_for_clip, BlendMode, Clip, ClipTransitions,
-    EvaluatedPrimitiveKind, ExportProgress, ExportStatus, MotionScene, ProjectManifest, StripType,
-    TextAlign as CoreTextAlign, TextValign as CoreTextValign, TrackKind, TransitionPlacement,
-    TransitionPreset,
+    evaluate_scene, evaluate_vector_clip_at, evaluate_visual_modifiers_at, infer_strip_type,
+    migrate_paint_clip, migrate_shape_clip, migrate_text_clip, resolve_background_for_clip,
+    BlendMode, Clip, ClipTransitions, EvaluatedPrimitiveKind, ExportProgress, ExportStatus,
+    MotionScene, ProjectManifest, SceneStore, StripType, TextAlign as CoreTextAlign,
+    TextValign as CoreTextValign, TrackKind, TransitionPlacement, TransitionPreset,
 };
 use anakot_gpu::{
     ActiveTransitionPreset, GpuContext, OffscreenTarget, PaintOnionSkinFlags, StageCompositor,
@@ -1028,108 +1027,286 @@ fn render_export_frame_to_target(
                 }
             }
             StripType::Shape => {
-                if let Some(resolved_shape) = resolve_shape_for_clip(clip, local_t) {
-                    let dx = evaluate_clip_property_at(clip, "transform.x", local_t)
-                        .unwrap_or(clip.transform.x);
-                    let dy = evaluate_clip_property_at(clip, "transform.y", local_t)
-                        .unwrap_or(clip.transform.y);
-                    let (sx, sy) = eval_clip_scale_xy(clip, local_t);
-                    let flip_x = if clip.flip_x == Some(true) { -1.0 } else { 1.0 };
-                    let flip_y = if clip.flip_y == Some(true) { -1.0 } else { 1.0 };
-                    let rot = evaluate_clip_property_at(clip, "transform.rotation", local_t)
-                        .unwrap_or(clip.transform.rotation);
-                    let op = evaluate_clip_property_at(clip, "transform.opacity", local_t)
-                        .unwrap_or(clip.transform.opacity)
-                        .clamp(0.0, 1.0);
-                    compositor.render_shape_layer(
-                        ctx,
-                        &mut encoder,
-                        target,
-                        &clip.id,
-                        &resolved_shape,
-                        manifest.width,
-                        manifest.height,
-                        local_t,
-                        [dx, dy],
-                        [sx * flip_x, sy * flip_y],
-                        rot,
-                        op,
-                        blend_mode,
-                        transition,
-                        &modifiers,
-                    );
+                let dx = evaluate_clip_property_at(clip, "transform.x", local_t)
+                    .unwrap_or(clip.transform.x);
+                let dy = evaluate_clip_property_at(clip, "transform.y", local_t)
+                    .unwrap_or(clip.transform.y);
+                let (sx, sy) = eval_clip_scale_xy(clip, local_t);
+                let flip_x = if clip.flip_x == Some(true) { -1.0 } else { 1.0 };
+                let flip_y = if clip.flip_y == Some(true) { -1.0 } else { 1.0 };
+                let rot = evaluate_clip_property_at(clip, "transform.rotation", local_t)
+                    .unwrap_or(clip.transform.rotation);
+                let op = evaluate_clip_property_at(clip, "transform.opacity", local_t)
+                    .unwrap_or(clip.transform.opacity)
+                    .clamp(0.0, 1.0);
+                if clip.vector.is_some() {
+                    if let Some(evaluated) =
+                        evaluate_vector_clip_at(clip, &manifest.scene, local_t)
+                    {
+                        let underlay_buf =
+                            if anakot_gpu::vector_raster::effects::evaluated_needs_stage_underlay(
+                                &manifest.scene,
+                                &evaluated,
+                            ) {
+                                ctx.queue().submit([encoder.finish()]);
+                                encoder = ctx.device().create_command_encoder(
+                                    &wgpu::CommandEncoderDescriptor {
+                                        label: Some("export-frame-encoder"),
+                                    },
+                                );
+                                ctx.readback_rgba8(target).ok()
+                            } else {
+                                None
+                            };
+                        let stage_underlay = underlay_buf
+                            .as_deref()
+                            .map(|buf| (buf, target.width, target.height));
+                        compositor.render_vector_layer_with_underlay(
+                            ctx,
+                            &mut encoder,
+                            target,
+                            &clip.id,
+                            clip,
+                            &manifest.scene,
+                            &evaluated,
+                            manifest.width,
+                            manifest.height,
+                            local_t,
+                            [dx, dy],
+                            [sx * flip_x, sy * flip_y],
+                            rot,
+                            op,
+                            blend_mode,
+                            transition,
+                            &modifiers,
+                            PaintOnionSkinFlags::NONE,
+                            Some(Path::new(&options.project_root)),
+                            stage_underlay,
+                        );
+                    }
+                } else if clip.shape.is_some() {
+                    let mut tmp_scene = SceneStore::default();
+                    let mut tmp_clip = clip.clone();
+                    if let Some(root_id) = migrate_shape_clip(&tmp_clip, &mut tmp_scene) {
+                        tmp_clip.vector = Some(root_id);
+                        if let Some(evaluated) =
+                            evaluate_vector_clip_at(&tmp_clip, &tmp_scene, local_t)
+                        {
+                            compositor.render_vector_layer_with_underlay(
+                                ctx,
+                                &mut encoder,
+                                target,
+                                &clip.id,
+                                &tmp_clip,
+                                &tmp_scene,
+                                &evaluated,
+                                manifest.width,
+                                manifest.height,
+                                local_t,
+                                [dx, dy],
+                                [sx * flip_x, sy * flip_y],
+                                rot,
+                                op,
+                                blend_mode,
+                                transition,
+                                &modifiers,
+                                PaintOnionSkinFlags::NONE,
+                                Some(Path::new(&options.project_root)),
+                                None,
+                            );
+                        }
+                    }
                 }
             }
             StripType::Paint => {
-                if let Some(resolved_paint) = resolve_paint_at(clip, local_t) {
-                    let dx = evaluate_clip_property_at(clip, "transform.x", local_t)
-                        .unwrap_or(clip.transform.x);
-                    let dy = evaluate_clip_property_at(clip, "transform.y", local_t)
-                        .unwrap_or(clip.transform.y);
-                    let (sx, sy) = eval_clip_scale_xy(clip, local_t);
-                    let flip_x = if clip.flip_x == Some(true) { -1.0 } else { 1.0 };
-                    let flip_y = if clip.flip_y == Some(true) { -1.0 } else { 1.0 };
-                    let rot = evaluate_clip_property_at(clip, "transform.rotation", local_t)
-                        .unwrap_or(clip.transform.rotation);
-                    let op = evaluate_clip_property_at(clip, "transform.opacity", local_t)
-                        .unwrap_or(clip.transform.opacity)
-                        .clamp(0.0, 1.0);
-                    compositor.render_paint_layer(
-                        ctx,
-                        &mut encoder,
-                        target,
-                        &clip.id,
-                        &resolved_paint,
-                        manifest.width,
-                        manifest.height,
-                        local_t,
-                        [dx, dy],
-                        [sx * flip_x, sy * flip_y],
-                        rot,
-                        op,
-                        blend_mode,
-                        transition,
-                        &modifiers,
-                        PaintOnionSkinFlags::NONE,
-                        Some(Path::new(&options.project_root)),
-                    );
+                let dx = evaluate_clip_property_at(clip, "transform.x", local_t)
+                    .unwrap_or(clip.transform.x);
+                let dy = evaluate_clip_property_at(clip, "transform.y", local_t)
+                    .unwrap_or(clip.transform.y);
+                let (sx, sy) = eval_clip_scale_xy(clip, local_t);
+                let flip_x = if clip.flip_x == Some(true) { -1.0 } else { 1.0 };
+                let flip_y = if clip.flip_y == Some(true) { -1.0 } else { 1.0 };
+                let rot = evaluate_clip_property_at(clip, "transform.rotation", local_t)
+                    .unwrap_or(clip.transform.rotation);
+                let op = evaluate_clip_property_at(clip, "transform.opacity", local_t)
+                    .unwrap_or(clip.transform.opacity)
+                    .clamp(0.0, 1.0);
+                if clip.vector.is_some() {
+                    if let Some(evaluated) =
+                        evaluate_vector_clip_at(clip, &manifest.scene, local_t)
+                    {
+                        let underlay_buf =
+                            if anakot_gpu::vector_raster::effects::evaluated_needs_stage_underlay(
+                                &manifest.scene,
+                                &evaluated,
+                            ) {
+                                ctx.queue().submit([encoder.finish()]);
+                                encoder = ctx.device().create_command_encoder(
+                                    &wgpu::CommandEncoderDescriptor {
+                                        label: Some("export-frame-encoder"),
+                                    },
+                                );
+                                ctx.readback_rgba8(target).ok()
+                            } else {
+                                None
+                            };
+                        let stage_underlay = underlay_buf
+                            .as_deref()
+                            .map(|buf| (buf, target.width, target.height));
+                        compositor.render_vector_layer_with_underlay(
+                            ctx,
+                            &mut encoder,
+                            target,
+                            &clip.id,
+                            clip,
+                            &manifest.scene,
+                            &evaluated,
+                            manifest.width,
+                            manifest.height,
+                            local_t,
+                            [dx, dy],
+                            [sx * flip_x, sy * flip_y],
+                            rot,
+                            op,
+                            blend_mode,
+                            transition,
+                            &modifiers,
+                            PaintOnionSkinFlags::NONE,
+                            Some(Path::new(&options.project_root)),
+                            stage_underlay,
+                        );
+                    }
+                } else if clip.paint.is_some() {
+                    let mut tmp_scene = SceneStore::default();
+                    let mut tmp_clip = clip.clone();
+                    if let Some((root_id, cels)) =
+                        migrate_paint_clip(&tmp_clip, &mut tmp_scene, manifest.width, manifest.height)
+                    {
+                        tmp_clip.vector = Some(root_id);
+                        tmp_clip.vector_cels = Some(cels);
+                        if let Some(evaluated) =
+                            evaluate_vector_clip_at(&tmp_clip, &tmp_scene, local_t)
+                        {
+                            compositor.render_vector_layer_with_underlay(
+                                ctx,
+                                &mut encoder,
+                                target,
+                                &clip.id,
+                                &tmp_clip,
+                                &tmp_scene,
+                                &evaluated,
+                                manifest.width,
+                                manifest.height,
+                                local_t,
+                                [dx, dy],
+                                [sx * flip_x, sy * flip_y],
+                                rot,
+                                op,
+                                blend_mode,
+                                transition,
+                                &modifiers,
+                                PaintOnionSkinFlags::NONE,
+                                Some(Path::new(&options.project_root)),
+                                None,
+                            );
+                        }
+                    }
                 }
             }
             StripType::Text => {
-                if let Some(resolved_text) = resolve_text_for_clip(
-                    clip,
-                    local_t,
-                    manifest.default_font_family.as_deref(),
-                ) {
-                    let dx = evaluate_clip_property_at(clip, "transform.x", local_t)
-                        .unwrap_or(clip.transform.x);
-                    let dy = evaluate_clip_property_at(clip, "transform.y", local_t)
-                        .unwrap_or(clip.transform.y);
-                    let (sx, sy) = eval_clip_scale_xy(clip, local_t);
-                    let flip_x = if clip.flip_x == Some(true) { -1.0 } else { 1.0 };
-                    let flip_y = if clip.flip_y == Some(true) { -1.0 } else { 1.0 };
-                    let rot = evaluate_clip_property_at(clip, "transform.rotation", local_t)
-                        .unwrap_or(clip.transform.rotation);
-                    let op = evaluate_clip_property_at(clip, "transform.opacity", local_t)
-                        .unwrap_or(clip.transform.opacity)
-                        .clamp(0.0, 1.0);
-                    compositor.render_text_layer(
-                        ctx,
-                        &mut encoder,
-                        target,
-                        &clip.id,
-                        &resolved_text,
-                        manifest.width,
-                        manifest.height,
-                        local_t,
-                        [dx, dy],
-                        [sx * flip_x, sy * flip_y],
-                        rot,
-                        op,
-                        blend_mode,
-                        transition,
-                        &modifiers,
-                    );
+                let dx = evaluate_clip_property_at(clip, "transform.x", local_t)
+                    .unwrap_or(clip.transform.x);
+                let dy = evaluate_clip_property_at(clip, "transform.y", local_t)
+                    .unwrap_or(clip.transform.y);
+                let (sx, sy) = eval_clip_scale_xy(clip, local_t);
+                let flip_x = if clip.flip_x == Some(true) { -1.0 } else { 1.0 };
+                let flip_y = if clip.flip_y == Some(true) { -1.0 } else { 1.0 };
+                let rot = evaluate_clip_property_at(clip, "transform.rotation", local_t)
+                    .unwrap_or(clip.transform.rotation);
+                let op = evaluate_clip_property_at(clip, "transform.opacity", local_t)
+                    .unwrap_or(clip.transform.opacity)
+                    .clamp(0.0, 1.0);
+                if clip.vector.is_some() {
+                    if let Some(evaluated) =
+                        evaluate_vector_clip_at(clip, &manifest.scene, local_t)
+                    {
+                        let underlay_buf =
+                            if anakot_gpu::vector_raster::effects::evaluated_needs_stage_underlay(
+                                &manifest.scene,
+                                &evaluated,
+                            ) {
+                                ctx.queue().submit([encoder.finish()]);
+                                encoder = ctx.device().create_command_encoder(
+                                    &wgpu::CommandEncoderDescriptor {
+                                        label: Some("export-frame-encoder"),
+                                    },
+                                );
+                                ctx.readback_rgba8(target).ok()
+                            } else {
+                                None
+                            };
+                        let stage_underlay = underlay_buf
+                            .as_deref()
+                            .map(|buf| (buf, target.width, target.height));
+                        compositor.render_vector_layer_with_underlay(
+                            ctx,
+                            &mut encoder,
+                            target,
+                            &clip.id,
+                            clip,
+                            &manifest.scene,
+                            &evaluated,
+                            manifest.width,
+                            manifest.height,
+                            local_t,
+                            [dx, dy],
+                            [sx * flip_x, sy * flip_y],
+                            rot,
+                            op,
+                            blend_mode,
+                            transition,
+                            &modifiers,
+                            PaintOnionSkinFlags::NONE,
+                            Some(Path::new(&options.project_root)),
+                            stage_underlay,
+                        );
+                    }
+                } else if clip.text.is_some() {
+                    let mut tmp_scene = SceneStore::default();
+                    let mut tmp_clip = clip.clone();
+                    if let Some(root_id) = migrate_text_clip(
+                        &tmp_clip,
+                        &mut tmp_scene,
+                        manifest.default_font_family.as_deref(),
+                    ) {
+                        tmp_clip.vector = Some(root_id);
+                        if let Some(evaluated) =
+                            evaluate_vector_clip_at(&tmp_clip, &tmp_scene, local_t)
+                        {
+                            compositor.render_vector_layer_with_underlay(
+                                ctx,
+                                &mut encoder,
+                                target,
+                                &clip.id,
+                                &tmp_clip,
+                                &tmp_scene,
+                                &evaluated,
+                                manifest.width,
+                                manifest.height,
+                                local_t,
+                                [dx, dy],
+                                [sx * flip_x, sy * flip_y],
+                                rot,
+                                op,
+                                blend_mode,
+                                transition,
+                                &modifiers,
+                                PaintOnionSkinFlags::NONE,
+                                Some(Path::new(&options.project_root)),
+                                None,
+                            );
+                        }
+                    }
                 }
             }
             _ => {}
@@ -1137,38 +1314,50 @@ fn render_export_frame_to_target(
 
         // Also support non-Text clips that carry an attached caption `clip.text` payload.
         if st != StripType::Text && clip.text.is_some() {
-            if let Some(resolved_text) = resolve_text_for_clip(
-                clip,
-                local_t,
+            let mut tmp_scene = SceneStore::default();
+            let mut tmp_clip = clip.clone();
+            if let Some(root_id) = migrate_text_clip(
+                &tmp_clip,
+                &mut tmp_scene,
                 manifest.default_font_family.as_deref(),
             ) {
-                let dx = evaluate_clip_property_at(clip, "transform.x", local_t)
-                    .unwrap_or(clip.transform.x);
-                let dy = evaluate_clip_property_at(clip, "transform.y", local_t)
-                    .unwrap_or(clip.transform.y);
-                let (sx, sy) = eval_clip_scale_xy(clip, local_t);
-                let rot = evaluate_clip_property_at(clip, "transform.rotation", local_t)
-                    .unwrap_or(clip.transform.rotation);
-                let op = evaluate_clip_property_at(clip, "transform.opacity", local_t)
-                    .unwrap_or(clip.transform.opacity)
-                    .clamp(0.0, 1.0);
-                compositor.render_text_layer(
-                    ctx,
-                    &mut encoder,
-                    target,
-                    &clip.id,
-                    &resolved_text,
-                    manifest.width,
-                    manifest.height,
-                    local_t,
-                    [dx, dy],
-                    [sx, sy],
-                    rot,
-                    op,
-                    blend_mode,
-                    transition,
-                    &modifiers,
-                );
+                tmp_clip.vector = Some(root_id);
+                if let Some(evaluated) =
+                    evaluate_vector_clip_at(&tmp_clip, &tmp_scene, local_t)
+                {
+                    let dx = evaluate_clip_property_at(clip, "transform.x", local_t)
+                        .unwrap_or(clip.transform.x);
+                    let dy = evaluate_clip_property_at(clip, "transform.y", local_t)
+                        .unwrap_or(clip.transform.y);
+                    let (sx, sy) = eval_clip_scale_xy(clip, local_t);
+                    let rot = evaluate_clip_property_at(clip, "transform.rotation", local_t)
+                        .unwrap_or(clip.transform.rotation);
+                    let op = evaluate_clip_property_at(clip, "transform.opacity", local_t)
+                        .unwrap_or(clip.transform.opacity)
+                        .clamp(0.0, 1.0);
+                    compositor.render_vector_layer_with_underlay(
+                        ctx,
+                        &mut encoder,
+                        target,
+                        &format!("{}-caption", clip.id),
+                        &tmp_clip,
+                        &tmp_scene,
+                        &evaluated,
+                        manifest.width,
+                        manifest.height,
+                        local_t,
+                        [dx, dy],
+                        [sx, sy],
+                        rot,
+                        op,
+                        blend_mode,
+                        transition,
+                        &modifiers,
+                        PaintOnionSkinFlags::NONE,
+                        Some(Path::new(&options.project_root)),
+                        None,
+                    );
+                }
             }
         }
     }
@@ -1793,6 +1982,292 @@ mod tests {
         assert!(
             white_px_in_center > 20,
             "expected white text rendered on top of red shape, got {white_px_in_center} white pixels"
+        );
+    }
+
+    #[test]
+    fn wgpu_pipe_vector_runtime_matches_legacy_shape_and_text() {
+        let Ok(ctx) = GpuContext::new_headless() else {
+            return;
+        };
+        use anakot_core::{normalize_manifest, ShapeKind, ShapeStripData};
+
+        let w = 320u32;
+        let h = 180u32;
+        let target =
+            ctx.create_offscreen_target_with_format(w, h, wgpu::TextureFormat::Rgba8Unorm);
+        let mut compositor = StageCompositor::new(&ctx, target.format);
+        let mut overlay_ui = UiBatchRenderer::new(&ctx, target.format);
+        let mut text = TextRenderer::new();
+        let mut atlas_ver = 0_u64;
+        let mut video_readers = HashMap::new();
+        let mut image_cache = HashMap::new();
+        let empty_scenes = BTreeMap::new();
+
+        let mut demo = create_demo_project();
+        demo.manifest.width = w;
+        demo.manifest.height = h;
+        demo.manifest.clips.clear();
+        demo.manifest.tracks = vec![
+            Track {
+                id: "v2".into(),
+                kind: TrackKind::Video,
+                name: "V2".into(),
+                muted: false,
+                hidden: false,
+                locked: false,
+                order: 0,
+                channel: Some(2),
+            },
+            Track {
+                id: "v1".into(),
+                kind: TrackKind::Video,
+                name: "V1".into(),
+                muted: false,
+                hidden: false,
+                locked: false,
+                order: 1,
+                channel: Some(1),
+            },
+        ];
+        let mut shp = Clip::new("s-vec", "v1", TrackKind::Video, "Shape", 0.0, 4.0);
+        shp.strip_type = Some(StripType::Shape);
+        shp.shape = Some(ShapeStripData {
+            kind: ShapeKind::Rect,
+            width: 180.0,
+            height: 100.0,
+            corner_radius: 14.0,
+            fill: Some("#3584e4".into()),
+            ..ShapeStripData::default()
+        });
+        let mut txt = Clip::new("t-vec", "v2", TrackKind::Video, "Text", 0.0, 4.0);
+        txt.strip_type = Some(StripType::Text);
+        txt.text = Some(TextStripData {
+            text: "VEC".into(),
+            size: 40.0,
+            color: "#ffffff".into(),
+            align: CoreTextAlign::Center,
+            valign: Some(CoreTextValign::Middle),
+            box_enabled: Some(false),
+            font_family: Some("DejaVu Sans".into()),
+            ..TextStripData::default()
+        });
+        demo.manifest.clips = vec![shp, txt];
+        normalize_manifest(&mut demo.manifest);
+
+        let opts = PipeExportOptions {
+            project_root: "/tmp".into(),
+            output_path: "/tmp/out.mp4".into(),
+            width: w,
+            height: h,
+            fps: 30.0,
+            crf: 22,
+        };
+
+        render_export_frame_to_target(
+            &ctx,
+            &target,
+            &mut compositor,
+            &mut overlay_ui,
+            &mut text,
+            &mut atlas_ver,
+            &demo.manifest,
+            &empty_scenes,
+            &opts,
+            None,
+            &mut video_readers,
+            &mut image_cache,
+            1.0,
+        );
+        let migrated_rgba = ctx.readback_rgba8(&target).unwrap();
+
+        let mut v3_manifest = demo.manifest.clone();
+        anakot_core::prepare_v3_save(&mut v3_manifest);
+        render_export_frame_to_target(
+            &ctx,
+            &target,
+            &mut compositor,
+            &mut overlay_ui,
+            &mut text,
+            &mut atlas_ver,
+            &v3_manifest,
+            &empty_scenes,
+            &opts,
+            None,
+            &mut video_readers,
+            &mut image_cache,
+            1.0,
+        );
+        let v3_rgba = ctx.readback_rgba8(&target).unwrap();
+
+        assert_eq!(
+            migrated_rgba, v3_rgba,
+            "pipe_export migrated v2 vs stripped v3 manifest must render identically"
+        );
+        let has_shape_blue = v3_rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|p| p[2] > 180 && p[0] < 100 && p[3] > 200);
+        let has_text_white = v3_rgba
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .any(|p| p[0] > 220 && p[1] > 220 && p[2] > 220 && p[3] > 200);
+        assert!(has_shape_blue, "expected rendered blue shape pixels");
+        assert!(has_text_white, "expected rendered crisp white text pixels");
+    }
+
+    #[test]
+    fn vector_effects_background_blur_blurs_lower_track_pixels() {
+        let Ok(ctx) = GpuContext::new_headless() else {
+            return;
+        };
+        use anakot_core::{NodeKind, VectorNode, VectorNodeId};
+        use anakot_gpu::vector_raster::anakot_vector::{
+            Color, Corners, Effect, EffectKind, NodeTransform, Paint,
+        };
+        use std::sync::Arc;
+
+        let w = 240u32;
+        let h = 160u32;
+        let target =
+            ctx.create_offscreen_target_with_format(w, h, wgpu::TextureFormat::Rgba8Unorm);
+        let mut compositor = StageCompositor::new(&ctx, target.format);
+        let mut overlay_ui = UiBatchRenderer::new(&ctx, target.format);
+        let mut text = TextRenderer::new();
+        let mut atlas_ver = 0_u64;
+        let mut video_readers = HashMap::new();
+        let mut image_cache = HashMap::new();
+        let empty_scenes = BTreeMap::new();
+
+        let mut demo = create_demo_project();
+        demo.manifest.width = w;
+        demo.manifest.height = h;
+        demo.manifest.clips.clear();
+        demo.manifest.tracks = vec![
+            Track {
+                id: "v2".into(),
+                kind: TrackKind::Video,
+                name: "V2".into(),
+                muted: false,
+                hidden: false,
+                locked: false,
+                order: 0,
+                channel: Some(2),
+            },
+            Track {
+                id: "v1".into(),
+                kind: TrackKind::Video,
+                name: "V1".into(),
+                muted: false,
+                hidden: false,
+                locked: false,
+                order: 1,
+                channel: Some(1),
+            },
+        ];
+
+        // Lower track V1: sharp vertical split image (left = pure red, right = pure blue).
+        let mut bg_rgba = vec![0u8; (w as usize) * (h as usize) * 4];
+        for y in 0..h {
+            for x in 0..w {
+                let i = ((y * w + x) * 4) as usize;
+                if x < w / 2 {
+                    bg_rgba[i..i + 4].copy_from_slice(&[255, 0, 0, 255]);
+                } else {
+                    bg_rgba[i..i + 4].copy_from_slice(&[0, 0, 255, 255]);
+                }
+            }
+        }
+        let img_tmp = tempfile::NamedTempFile::new().expect("create temp split bg marker");
+        let img_path = img_tmp.path().to_path_buf();
+        image_cache.insert(
+            img_path.clone(),
+            Some(DecodedVideoFrame {
+                width: w,
+                height: h,
+                pts_sec: 0.0,
+                rgba: Arc::new(bg_rgba),
+            }),
+        );
+
+        let mut bg_clip = Clip::new("bg-split", "v1", TrackKind::Video, "BG", 0.0, 4.0);
+        bg_clip.strip_type = Some(StripType::Image);
+        bg_clip.source_path = Some(img_path.to_string_lossy().into_owned());
+
+        // Upper track V2: translucent frosted BackgroundBlur card straddling x = w/2.
+        let card_id = demo.manifest.scene.insert_root(VectorNode {
+            transform: NodeTransform {
+                x: 70.0,
+                y: 40.0,
+                width: 100.0,
+                height: 80.0,
+                ..NodeTransform::default()
+            },
+            fills: vec![Paint::solid(Color::from_rgba_f32(1.0, 1.0, 1.0, 0.08))],
+            effects: vec![Effect::new(
+                "bg-blur",
+                EffectKind::BackgroundBlur {
+                    radius: 22.0,
+                    progressive: None,
+                },
+            )],
+            needs_stage_underlay: true,
+            ..VectorNode::new(
+                VectorNodeId(0),
+                "GlassOverlay",
+                NodeKind::Rect {
+                    corners: Corners::default(),
+                },
+            )
+        });
+        let mut glass_clip = Clip::new("glass-v2", "v2", TrackKind::Video, "Glass", 0.0, 4.0);
+        glass_clip.strip_type = Some(StripType::Shape);
+        glass_clip.vector = Some(card_id);
+        demo.manifest.clips = vec![bg_clip, glass_clip];
+
+        let opts = PipeExportOptions {
+            project_root: "/tmp".into(),
+            output_path: "/tmp/out.mp4".into(),
+            width: w,
+            height: h,
+            fps: 30.0,
+            crf: 22,
+        };
+
+        render_export_frame_to_target(
+            &ctx,
+            &target,
+            &mut compositor,
+            &mut overlay_ui,
+            &mut text,
+            &mut atlas_ver,
+            &demo.manifest,
+            &empty_scenes,
+            &opts,
+            None,
+            &mut video_readers,
+            &mut image_cache,
+            1.0,
+        );
+        let rgba = ctx.readback_rgba8(&target).unwrap();
+        let _ = std::fs::remove_file(&img_path);
+
+        // Outside the card (y=10, x=w/2-2) stays sharp red; inside the card (y=80, x=w/2-1) blurs red+blue!
+        let px = |x: u32, y: u32| -> [u8; 4] {
+            let i = ((y * w + x) * 4) as usize;
+            [rgba[i], rgba[i + 1], rgba[i + 2], rgba[i + 3]]
+        };
+        let outside = px(w / 2 - 2, 10);
+        let inside = px(w / 2 - 1, h / 2);
+        assert!(
+            outside[0] > 230 && outside[2] < 20,
+            "outside card should remain sharp red, got {outside:?}"
+        );
+        assert!(
+            inside[0] > 70 && inside[2] > 70,
+            "BackgroundBlur card over lower V1 track should blur red+blue together, got {inside:?}"
         );
     }
 }

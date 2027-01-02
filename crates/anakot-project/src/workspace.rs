@@ -252,7 +252,7 @@ pub fn create_project_with_settings(
 
     let now = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
     let mut manifest = ProjectManifest {
-        version: "2.0.0".to_string(),
+        version: anakot_core::MANIFEST_V3_VERSION.to_string(),
         id: format!("proj_{}", uuid::Uuid::new_v4().simple()),
         name: name.to_string(),
         root_dir: root.to_string_lossy().into_owned(),
@@ -268,6 +268,7 @@ pub fn create_project_with_settings(
         preview_range: None,
         color_management: None,
         default_font_family: None,
+        scene: anakot_core::SceneStore::default(),
         created_at: now.clone(),
         updated_at: now,
     };
@@ -298,7 +299,8 @@ pub fn open_project(root_dir: impl AsRef<Path>) -> Result<ProjectManifest, Works
 }
 
 pub fn serialize_manifest(manifest: &ProjectManifest) -> Result<String, WorkspaceError> {
-    let normalized = normalized_manifest(manifest.clone());
+    let mut normalized = normalized_manifest(manifest.clone());
+    anakot_core::prepare_v3_save(&mut normalized);
     validate_manifest(&normalized)?;
     let mut json = serde_json::to_string_pretty(&normalized)?;
     json.push('\n');

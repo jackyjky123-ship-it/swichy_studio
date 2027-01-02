@@ -689,7 +689,7 @@ pub struct ResolvedPaintFrame {
 impl ResolvedPaintFrame {
     /// Compute a deterministic 64-bit FNV-1a hash of the resolved keyframed parameters,
     /// active drawing keyframe index, and onion-skin presence (paired with `revision`
-    /// to key `PaintRasterCache`).
+    /// to key the tiled vector raster cache).
     pub fn params_hash(&self) -> u64 {
         fn mix_u64(h: &mut u64, v: u64) {
             for b in v.to_le_bytes() {

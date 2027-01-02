@@ -1045,7 +1045,7 @@ fn parse_optional_stroke(stroke: Option<&ShapeStroke>) -> Option<LayerStroke> {
 
 /// Build a transient single-layer [`MotionScene`] for a [`ShapeStripData`]
 /// (legacy GPU SDF fallback; full 11-primitive rendering with rounding strategies
-/// and drop shadows uses `anakot_gpu::shape_raster::ShapeRasterCache`).
+/// and drop shadows uses `anakot_gpu::vector_raster::VectorRasterCache`).
 pub fn shape_to_motion_scene(
     layer_id: impl Into<String>,
     shape: &ShapeStripData,

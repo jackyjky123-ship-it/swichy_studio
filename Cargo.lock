@@ -40,7 +40,7 @@ dependencies = [
 
 [[package]]
 name = "anakot-agents"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "anakot-core",
  "anakot-project",
@@ -56,8 +56,9 @@ dependencies = [
 
 [[package]]
 name = "anakot-core"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
+ "anakot-vector",
  "serde",
  "serde_json",
  "thiserror 2.0.24",
@@ -66,19 +67,22 @@ dependencies = [
 
 [[package]]
 name = "anakot-editor"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "anakot-agents",
  "anakot-core",
  "anakot-export",
  "anakot-gpu",
+ "anakot-layout",
  "anakot-mcp",
  "anakot-media",
  "anakot-project",
  "anakot-settings",
+ "anakot-text",
  "anakot-tts",
  "anakot-ui",
  "anakot-updater",
+ "anakot-vector",
  "arboard",
  "base64 0.22.1",
  "chrono",
@@ -97,7 +101,7 @@ dependencies = [
 
 [[package]]
 name = "anakot-export"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "anakot-core",
  "anakot-gpu",
@@ -110,12 +114,16 @@ dependencies = [
 
 [[package]]
 name = "anakot-gpu"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "anakot-core",
+ "anakot-layout",
  "anakot-slang-build",
+ "anakot-text",
+ "anakot-vector",
  "bytemuck",
  "cosmic-text",
+ "image",
  "png 0.17.16",
  "pollster",
  "thiserror 2.0.24",
@@ -124,8 +132,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "anakot-layout"
+version = "0.12.0"
+dependencies = [
+ "anakot-core",
+ "anakot-vector",
+]
+
+[[package]]
 name = "anakot-mcp"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "anakot-agents",
  "anakot-core",
@@ -145,7 +161,7 @@ dependencies = [
 
 [[package]]
 name = "anakot-media"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "anakot-core",
  "serde_json",
@@ -157,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "anakot-project"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "anakot-core",
  "anakot-tts",
@@ -176,7 +192,7 @@ dependencies = [
 
 [[package]]
 name = "anakot-settings"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "chrono",
  "dirs",
@@ -188,15 +204,27 @@ dependencies = [
 
 [[package]]
 name = "anakot-slang-build"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "tempfile",
  "thiserror 2.0.24",
 ]
 
 [[package]]
+name = "anakot-text"
+version = "0.12.0"
+dependencies = [
+ "anakot-core",
+ "anakot-vector",
+ "cosmic-text",
+ "skrifa",
+ "unicode-bidi",
+ "unicode-segmentation",
+]
+
+[[package]]
 name = "anakot-tts"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "anakot-core",
  "base64 0.22.1",
@@ -213,7 +241,7 @@ dependencies = [
 
 [[package]]
 name = "anakot-ui"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "anakot-gpu",
  "anakot-settings",
@@ -227,7 +255,7 @@ dependencies = [
 
 [[package]]
 name = "anakot-updater"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "chrono",
  "dirs",
@@ -240,6 +268,17 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.24",
  "tokio",
+]
+
+[[package]]
+name = "anakot-vector"
+version = "0.12.0"
+dependencies = [
+ "kurbo 0.11.3",
+ "kurbo 0.13.2",
+ "linesweeper",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -307,6 +346,9 @@ name = "arrayvec"
 version = "0.7.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "as-raw-xcb-connection"
@@ -849,6 +891,15 @@ name = "error-code"
 version = "3.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "95ed5e28ad74ffc073f621053b6e5e3e71a105add6990d4a060a455a52a53057"
+
+[[package]]
+name = "euclid"
+version = "0.22.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1a05365e3b1c6d1650318537c7460c6923f1abdd272ad6842baa2b509957a06"
+dependencies = [
+ "num-traits",
+]
 
 [[package]]
 name = "fastrand"
@@ -1509,10 +1560,23 @@ checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
 dependencies = [
  "bytemuck",
  "byteorder-lite",
+ "image-webp",
  "moxcms",
  "num-traits",
  "png 0.18.1",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "image-webp"
+version = "0.2.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7c8d2831f3eb9706eeac62164959a288f12c047a3c53b353c6c00d5d60eb5c7f"
+dependencies = [
+ "byteorder-lite",
+ "quick-error",
 ]
 
 [[package]]
@@ -1674,6 +1738,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "kurbo"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c62026ae44756f8a599ba21140f350303d4f08dcdcc71b5ad9c9bb8128c13c62"
+dependencies = [
+ "arrayvec",
+ "euclid",
+ "smallvec",
+]
+
+[[package]]
+name = "kurbo"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d81955189231c3ba88324091588384f55ff31b2b651958892675a852cc0237ed"
+dependencies = [
+ "arrayvec",
+ "euclid",
+ "polycool",
+ "serde",
+ "smallvec",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1711,6 +1799,19 @@ dependencies = [
  "libc",
  "plain",
  "redox_syscall 0.9.5",
+]
+
+[[package]]
+name = "linesweeper"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a25df1b0c5432893f41bba817150e323703ee5f6d974f3a6808ac7fd7f046d18"
+dependencies = [
+ "arrayvec",
+ "kurbo 0.13.2",
+ "polycool",
+ "rustc-hash 2.1.5",
+ "smallvec",
 ]
 
 [[package]]
@@ -2444,6 +2545,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2f3a9f18d041e6d0e102a0a46750538147e5e8992d3b4873aaafee2520b00ce3"
 
 [[package]]
+name = "polycool"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "50596ddc09eb5ad5f75cacd40209568e66df71baf86e1499a0e99c4cff12a5a6"
+dependencies = [
+ "arrayvec",
+]
+
+[[package]]
 name = "portable-pty"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3126,6 +3236,9 @@ name = "smallvec"
 version = "1.16.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "smithay-client-toolkit"

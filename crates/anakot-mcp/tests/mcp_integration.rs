@@ -62,10 +62,15 @@ fn protocol_handshake_notifications_and_errors() {
     let ping = call_rpc(&mut srv, 2, "ping", json!({}));
     assert!(ping["result"].is_object());
 
-    // Tools list has all 21 tools
+    // Tools list has all 23 tools (21 legacy + anakot_list_commands + anakot_execute_command)
     let tools = call_rpc(&mut srv, 3, "tools/list", json!({}));
     let arr = tools["result"]["tools"].as_array().unwrap();
-    assert_eq!(arr.len(), 21);
+    assert_eq!(arr.len(), 23);
+    let names: Vec<&str> = arr.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    assert!(names.contains(&"anakot_list_commands"));
+    assert!(names.contains(&"anakot_execute_command"));
+    assert!(names.contains(&"anakot_get_studio_status"));
+    assert!(names.contains(&"anakot_upsert_motion_scene"));
 
     // Unknown method returns -32601
     let bad = call_rpc(&mut srv, 4, "does/not/exist", json!({}));
@@ -415,4 +420,231 @@ fn client_config_install_detect_outdated_and_uninstall_preserve_existing_entries
     ));
     assert!(install_at(McpClientApp::Antigravity, &bad_path, exe_v1).is_err());
     assert_eq!(std::fs::read_to_string(&bad_path).unwrap(), "{ broken json");
+}
+
+#[test]
+fn list_and_execute_commands_headless_resync_and_live_bridge() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = tmp.path().join("cfg");
+    let proj = tmp.path().join("cmd-proj");
+    let mut srv = AnakotMcpServer::new(cfg.clone(), None);
+
+    // 1. anakot_list_commands works without an active project (58 total + category filter).
+    let all = parse_tool_json(&call_rpc(
+        &mut srv,
+        1,
+        "tools/call",
+        json!({ "name": "anakot_list_commands", "arguments": {} }),
+    ));
+    assert_eq!(all["count"], 58);
+    assert_eq!(all["commands"].as_array().unwrap().len(), 58);
+
+    let shape_only = parse_tool_json(&call_rpc(
+        &mut srv,
+        2,
+        "tools/call",
+        json!({ "name": "anakot_list_commands", "arguments": { "category": "shape" } }),
+    ));
+    assert_eq!(shape_only["count"], 7);
+
+    let bad_cat = call_rpc(
+        &mut srv,
+        3,
+        "tools/call",
+        json!({ "name": "anakot_list_commands", "arguments": { "category": "nonexistent" } }),
+    );
+    assert_eq!(bad_cat["result"]["isError"], true);
+
+    // 2. Create project and execute headless commands persisted to disk.
+    parse_tool_json(&call_rpc(
+        &mut srv,
+        4,
+        "tools/call",
+        json!({
+            "name": "anakot_create_project",
+            "arguments": { "name": "Command Proj", "directory": proj.to_string_lossy() }
+        }),
+    ));
+
+    let created = parse_tool_json(&call_rpc(
+        &mut srv,
+        5,
+        "tools/call",
+        json!({
+            "name": "anakot_execute_command",
+            "arguments": {
+                "id": "node.create",
+                "params": { "name": "MCP Rect", "width": 160.0, "height": 90.0 }
+            }
+        }),
+    ));
+    assert_eq!(created["mode"], "headless");
+    let node_id = created["outcome"]["createdIds"][0].as_u64().unwrap();
+    assert!(node_id >= 1);
+
+    let updated = parse_tool_json(&call_rpc(
+        &mut srv,
+        6,
+        "tools/call",
+        json!({
+            "name": "anakot_execute_command",
+            "arguments": {
+                "id": "shape.set_corners",
+                "params": { "nodeId": node_id, "radius": 18.0, "style": "chamfer" }
+            }
+        }),
+    ));
+    assert_eq!(updated["outcome"]["affectedIds"][0], node_id);
+
+    // Invalid command and invalid params return isError: true.
+    let unknown_cmd = call_rpc(
+        &mut srv,
+        7,
+        "tools/call",
+        json!({ "name": "anakot_execute_command", "arguments": { "id": "nope.missing" } }),
+    );
+    assert_eq!(unknown_cmd["result"]["isError"], true);
+
+    let bad_params = call_rpc(
+        &mut srv,
+        8,
+        "tools/call",
+        json!({ "name": "anakot_execute_command", "arguments": { "id": "node.rename", "params": { "nodeId": 9999 } } }),
+    );
+    assert_eq!(bad_params["result"]["isError"], true);
+
+    let bad_params_type = call_rpc(
+        &mut srv,
+        9,
+        "tools/call",
+        json!({ "name": "anakot_execute_command", "arguments": { "id": "node.create", "params": "oops" } }),
+    );
+    assert_eq!(bad_params_type["result"]["isError"], true);
+
+    // 3. Updating a legacy shape clip resynchronizes its migrated vector node.
+    let added = parse_tool_json(&call_rpc(
+        &mut srv,
+        10,
+        "tools/call",
+        json!({
+            "name": "anakot_add_clip",
+            "arguments": {
+                "id": "clip-shape-sync",
+                "track_id": "track-v2",
+                "name": "Shape Sync",
+                "timeline_start": 0.0,
+                "duration": 3.0,
+                "shape": { "kind": "rectangle", "width": 100.0, "height": 80.0 }
+            }
+        }),
+    ));
+    let old_vec_id = added["clip"]["vector"].as_u64().expect("migrated vector id");
+
+    let patched = parse_tool_json(&call_rpc(
+        &mut srv,
+        11,
+        "tools/call",
+        json!({
+            "name": "anakot_update_clip",
+            "arguments": {
+                "clip_id": "clip-shape-sync",
+                "shape": { "kind": "ellipse", "width": 220.0, "height": 140.0 }
+            }
+        }),
+    ));
+    let new_vec_id = patched["clip"]["vector"].as_u64().expect("resynced vector id");
+    assert_ne!(old_vec_id, new_vec_id);
+    let proj_data = parse_tool_json(&call_rpc(
+        &mut srv,
+        12,
+        "tools/call",
+        json!({ "name": "anakot_get_project", "arguments": {} }),
+    ));
+    let vec_key = new_vec_id.to_string();
+    assert_eq!(
+        proj_data["manifest"]["scene"]["nodes"][&vec_key]["kind"]["type"],
+        "ellipse"
+    );
+    assert!(
+        proj_data["manifest"]["scene"]["nodes"]
+            .get(old_vec_id.to_string())
+            .is_none()
+    );
+
+    // 4. Live bridge forwards LiveBridgeCommand::ExecuteCommand cleanly.
+    let bridge = LiveBridgeServer::start(cfg.clone(), Some(proj.clone()), Some("Live Cmd".into())).unwrap();
+    let handle = thread::spawn(move || {
+        let mut seen = Vec::new();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(3);
+        while std::time::Instant::now() < deadline {
+            if let Some(env) = bridge.try_recv() {
+                match env.command {
+                    LiveBridgeCommand::GetStudioStatus => {
+                        let _ = env.reply_tx.send(BridgeResponse::ok(json!({
+                            "pid": 1,
+                            "port": bridge.port(),
+                            "project_root": proj.to_string_lossy(),
+                            "project_name": "Live Cmd",
+                            "welcome_active": false,
+                            "playhead_sec": 0.0,
+                            "is_playing": false,
+                            "follow_ai": true,
+                            "width": 1920,
+                            "height": 1080,
+                            "fps": 30.0,
+                            "duration_sec": 5.0,
+                            "selected_clip_ids": [],
+                            "selected_object": null,
+                            "clip_count": 0,
+                            "track_count": 0,
+                            "motion_scene_paths": []
+                        })));
+                    }
+                    LiveBridgeCommand::GetProject => {
+                        let _ = env.reply_tx.send(BridgeResponse::ok(json!({
+                            "manifest": create_demo_project().manifest,
+                            "motion_scenes": {},
+                            "project_root": proj.to_string_lossy()
+                        })));
+                    }
+                    LiveBridgeCommand::ExecuteCommand { id, params } => {
+                        seen.push((id.clone(), params.clone()));
+                        let _ = env.reply_tx.send(BridgeResponse::ok(json!({
+                            "commandId": id,
+                            "echo": params
+                        })));
+                        return seen;
+                    }
+                    LiveBridgeCommand::NotifyActivity { .. } => {
+                        let _ = env.reply_tx.send(BridgeResponse::ok(json!({ "ok": true })));
+                    }
+                    _ => {
+                        let _ = env.reply_tx.send(BridgeResponse::err("unexpected command"));
+                    }
+                }
+            }
+            thread::sleep(std::time::Duration::from_millis(10));
+        }
+        seen
+    });
+
+    let live_res = parse_tool_json(&call_rpc(
+        &mut srv,
+        13,
+        "tools/call",
+        json!({
+            "name": "anakot_execute_command",
+            "arguments": {
+                "id": "node.set_opacity",
+                "params": { "nodeId": 7, "opacity": 0.5 }
+            }
+        }),
+    ));
+    assert_eq!(live_res["mode"], "live");
+    assert_eq!(live_res["result"]["commandId"], "node.set_opacity");
+    assert_eq!(live_res["result"]["echo"]["opacity"], 0.5);
+
+    let forwarded = handle.join().unwrap();
+    assert_eq!(forwarded.len(), 1);
+    assert_eq!(forwarded[0].0, "node.set_opacity");
 }

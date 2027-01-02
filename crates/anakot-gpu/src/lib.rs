@@ -14,25 +14,23 @@ pub mod background;
 pub mod compositor;
 pub mod context;
 pub mod modifiers;
-pub mod paint_raster;
-pub mod shape_raster;
-pub mod text_raster;
 pub mod ui_batch;
+pub mod vector_raster;
 pub mod waveform;
 
 pub use background::BackgroundPipeline;
 pub use compositor::{ActiveTransition, ActiveTransitionPreset, StageCompositor};
 pub use context::{GpuContext, GpuError, OffscreenTarget, SurfaceState};
 pub use modifiers::ModifierPipeline;
-pub use paint_raster::{
-    generate_stroke_outline, rasterize_paint_frame, PaintOnionSkinFlags, PaintRasterCache,
-    ONION_NEXT_TINT, ONION_PREV_TINT,
-};
-pub use shape_raster::{build_shape_path, rasterize_shape, RasterizedShape, ShapeRasterCache};
-pub use text_raster::{
-    compute_text_core_bounds, compute_text_stage_quad, RasterizedText, TextRasterCache,
-};
 pub use ui_batch::{UiBatchRenderer, UiRect};
+pub use vector_raster::freehand_helpers::{
+    generate_stroke_outline, PaintOnionSkinFlags, ONION_NEXT_TINT, ONION_PREV_TINT,
+};
+pub use vector_raster::{
+    quantize_scale_bucket, NodeCacheKey, RasterizedTile, TileCacheKey, VectorRasterCache,
+    VectorRenderPlan, VectorStagePlacement, ViewportRect, DEFAULT_VECTOR_CACHE_BUDGET_BYTES,
+    VECTOR_TILE_SIZE,
+};
 pub use waveform::{StereoMeterDraw, WaveformDraw, WaveformRenderer};
 
 /// Compiled WGSL source produced from `shaders/ui_sdf.slang` by `slangc`.

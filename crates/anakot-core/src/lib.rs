@@ -3,12 +3,14 @@
 
 pub mod agent;
 pub mod background;
+pub mod commands;
 pub mod demo;
 pub mod history;
 pub mod modifiers;
 pub mod motion_scene;
 pub mod paint;
 pub mod project;
+pub mod scene;
 pub mod shape;
 pub mod text_style;
 pub mod time;
@@ -31,7 +33,24 @@ pub use background::{
     VoronoiMode, WhiteNoiseBg, DEFAULT_BG_ACCENT_A, DEFAULT_BG_ACCENT_B, DEFAULT_BG_DARK,
     DEFAULT_BG_LIGHT, DEFAULT_BG_SOLID_COLOR,
 };
+pub use commands::{
+    dispatch_command, list_commands, CommandCategory, CommandError, CommandOutcome,
+    CommandServices, CommandSpec, SceneSelection,
+};
 pub use demo::{create_demo_project, DemoProjectBundle};
+pub use scene::{
+    evaluate_vector_clip_at, migrate_manifest_v2_to_v3, migrate_paint_clip, migrate_shape_clip,
+    migrate_text_clip, prepare_v3_save, AutoLayout, AxisSizing, BoolOpKind, ChildLayout,
+    ConstraintAxis, Constraints, ContentAlign, CrossAlign, DirtyFlags, DirtySet,
+    EvaluatedVectorClip, GridTrack, LayoutGrid, LayoutGridKind, LayoutMode, LayoutPadding,
+    LayoutRunOutcome, MainAlign, MaskType, NodeKind, NoopLayoutRunner, NoopTextMeasure,
+    ParagraphStyle, ParametricShapeKind, ResolvedVectorCel, RunStyle, SceneError,
+    SceneLayoutRunner, SceneStore, SceneTextMeasure, StyleRun, TextAutoResize, TextCase,
+    TextDecoration, TextHorizontalAlign, TextListStyle, TextMeasureResult, TextVerticalAlign,
+    TextWrapStyle, VectorCelEntry, VectorCelInterpolation, VectorCelTrack, VectorNode,
+    VectorNodeId, VectorPaletteSwatch, VectorTextData, VectorTextDirection,
+    MANIFEST_V3_VERSION,
+};
 pub use history::HistoryStack;
 pub use modifiers::{
     add_audio_modifier, add_visual_modifier, audio_modifier_catalog, copy_modifiers,

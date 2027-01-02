@@ -14,10 +14,13 @@ members = [
     "crates/anakot-updater",
     "crates/anakot-mcp",
     "crates/anakot-settings",
+    "crates/anakot-vector",
+    "crates/anakot-text",
+    "crates/anakot-layout",
 ]
 
 [workspace.package]
-version = "0.11.0"
+version = "0.12.0"
 edition = "2021"
 license = "MIT"
 
@@ -34,6 +37,9 @@ anakot-ui = { path = "crates/anakot-ui" }
 anakot-updater = { path = "crates/anakot-updater" }
 anakot-mcp = { path = "crates/anakot-mcp" }
 anakot-settings = { path = "crates/anakot-settings" }
+anakot-vector = { path = "crates/anakot-vector" }
+anakot-text = { path = "crates/anakot-text" }
+anakot-layout = { path = "crates/anakot-layout" }
 
 arboard = "3"
 base64 = "0.22"
@@ -43,6 +49,9 @@ cosmic-text = "0.12"
 dirs = "6"
 flate2 = "1"
 hex = "0.4"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+kurbo = "0.11"
+linesweeper = "0.5"
 notify = "8"
 png = "0.17"
 pollster = "0.4"
@@ -56,6 +65,8 @@ tempfile = "3"
 thiserror = "2"
 tiny-skia = "0.11"
 tokio = { version = "1", features = ["full"] }
+unicode-bidi = "0.3"
+unicode-segmentation = "1.14"
 uuid = { version = "1", features = ["v4"] }
 wgpu = "24"
 which = "7"

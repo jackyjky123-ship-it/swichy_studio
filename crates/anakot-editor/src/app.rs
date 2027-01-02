@@ -314,6 +314,14 @@ impl ApplicationHandler for AnakotApp {
                                     CursorKind::Default => CursorIcon::Default,
                                     CursorKind::ColResize => CursorIcon::ColResize,
                                     CursorKind::RowResize => CursorIcon::RowResize,
+                                    CursorKind::NwseResize => CursorIcon::NwseResize,
+                                    CursorKind::NeswResize => CursorIcon::NeswResize,
+                                    CursorKind::Move => CursorIcon::Move,
+                                    CursorKind::Grab => CursorIcon::Grab,
+                                    CursorKind::Grabbing => CursorIcon::Grabbing,
+                                    CursorKind::Crosshair => CursorIcon::Crosshair,
+                                    CursorKind::Text => CursorIcon::Text,
+                                    CursorKind::Eyedropper => CursorIcon::Crosshair,
                                 };
                                 gpu.window.set_cursor(icon);
                             }

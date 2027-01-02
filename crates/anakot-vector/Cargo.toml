@@ -1,0 +1,15 @@
+[package]
+name = "anakot-vector"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure Layer-0 vector primitives, color spaces, paints, strokes, effects, and vector networks"
+
+[dependencies]
+kurbo.workspace = true
+kurbo_ls = { package = "kurbo", version = "0.13.0" }
+linesweeper.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

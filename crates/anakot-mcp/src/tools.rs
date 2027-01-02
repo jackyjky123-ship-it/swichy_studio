@@ -1,5 +1,5 @@
-//! MCP tool definitions and execution for Anakot Studio (21 tools covering
-//! live studio bridge operations and standalone disk-backed editing).
+//! MCP tool definitions and execution for Anakot Studio (23 tools covering
+//! live studio bridge operations, vector scene command dispatch, and standalone disk-backed editing).
 
 use crate::bridge::{
     LiveBridgeClient, LiveBridgeCommand, LiveProjectPayload, StudioControlAction, StudioLiveStatus,
@@ -7,15 +7,17 @@ use crate::bridge::{
 use crate::protocol::{McpToolDef, ToolCallResult};
 use anakot_agents::skill::SKILL_FILES;
 use anakot_core::{
-    add_audio_modifier, add_visual_modifier, audio_modifier_catalog, delete_clips, duplicate_clips,
-    move_clips, normalize_manifest, remove_audio_modifier, remove_visual_modifier,
-    ripple_delete, ripple_trim_to_playhead, split_at_playhead, toggle_audio_modifier,
-    toggle_visual_modifier, trim_clip, update_audio_modifier_param, update_visual_modifier_param,
-    visual_modifier_catalog, AudioModifierEffect, BackgroundStripData, BlendMode, Clip,
-    ClipTransform, CollisionMode, ColorManagementSettings, Marker, ModifierParamValue, MotionScene,
-    PreviewRange, ProjectManifest, RippleTrimSide, ShapeStripData, StripType, TextStripData,
-    PaintStripData, Track, TrackKind, Transition, TrimEdge, TtsModelId, TtsSynthesizeRequest,
-    TtsVoiceName, VisualModifierEffect,
+    add_audio_modifier, add_visual_modifier, audio_modifier_catalog, delete_clips,
+    dispatch_command, duplicate_clips, list_commands, move_clips, normalize_manifest,
+    remove_audio_modifier, remove_visual_modifier, ripple_delete, ripple_trim_to_playhead,
+    split_at_playhead, toggle_audio_modifier, toggle_visual_modifier, trim_clip,
+    update_audio_modifier_param, update_visual_modifier_param, visual_modifier_catalog,
+    AudioModifierEffect, BackgroundStripData, BlendMode, Clip, ClipTransform, CollisionMode,
+    ColorManagementSettings, CommandCategory, CommandServices, Marker, ModifierParamValue,
+    MotionScene, NoopLayoutRunner, NoopTextMeasure, PaintStripData, PreviewRange, ProjectManifest,
+    RippleTrimSide, SceneSelection, ShapeStripData, StripType, TextStripData, Track, TrackKind,
+    Transition, TrimEdge, TtsModelId, TtsSynthesizeRequest, TtsVoiceName, VectorNodeId,
+    VisualModifierEffect,
 };
 use anakot_export::ffmpeg::export_video_blocking;
 use anakot_export::ExportRequest;
@@ -610,6 +612,37 @@ pub fn all_tool_definitions() -> Vec<McpToolDef> {
                 }
             }),
         },
+        McpToolDef {
+            name: "anakot_list_commands".into(),
+            description: "List all registered vector scene commands from `anakot_core::commands` with optional category filtering.".into(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {
+                    "category": {
+                        "type": "string",
+                        "enum": ["node", "shape", "vector", "paint", "stroke", "text", "effect", "layout"],
+                        "description": "Optional command category filter."
+                    }
+                }
+            }),
+        },
+        McpToolDef {
+            name: "anakot_execute_command".into(),
+            description: "Execute a registered `anakot_core::commands` command by ID against the live studio bridge or standalone disk project.".into(),
+            input_schema: json!({
+                "type": "object",
+                "required": ["id"],
+                "properties": {
+                    "id": { "type": "string", "description": "Command ID, e.g. node.create, shape.set_corners, paint.add_fill." },
+                    "params": { "type": "object", "description": "Command-specific JSON parameter object (defaults to {})." },
+                    "selection": {
+                        "type": "array",
+                        "items": { "type": "integer", "minimum": 1 },
+                        "description": "Optional initial vector node ID selection for headless dispatch."
+                    }
+                }
+            }),
+        },
     ]
 }
 
@@ -919,18 +952,19 @@ fn execute_tool_inner(
             }
 
             let mut clip = Clip::new(id.clone(), track_id, track_kind, clip_name, start, duration);
-            apply_clip_patch(&mut clip, args)?;
-            next.clips.push(clip.clone());
+            let _ = apply_clip_patch(&mut clip, args)?;
+            next.clips.push(clip);
 
-            commit_context_manifest(
+            let saved = commit_context_manifest(
                 &ctx,
                 next,
                 Some(format!("Added clip {clip_name}")),
-                vec![id],
+                vec![id.clone()],
                 Some(start),
                 Some(clip_name.to_string()),
             )?;
-            Ok(ToolCallResult::json(json!({ "added": true, "clip": clip })))
+            let committed_clip = saved.clips.iter().find(|c| c.id == id).cloned();
+            Ok(ToolCallResult::json(json!({ "added": true, "clip": committed_clip })))
         }
 
         "anakot_update_clip" => {
@@ -948,36 +982,42 @@ fn execute_tool_inner(
             } else {
                 None
             };
-            let clip = next
-                .clips
-                .iter_mut()
-                .find(|c| c.id == clip_id)
-                .ok_or_else(|| format!("Clip `{clip_id}` not found"))?;
-            if let Some(n) = opt_str(args, "name") {
-                clip.name = n.to_string();
-            }
-            if let Some(tid) = opt_str(args, "track_id") {
-                clip.track_id = tid.to_string();
-                if let Some(k) = new_track_kind {
-                    clip.kind = k;
+            let (vector_source_changed, clip_name, clip_start) = {
+                let clip = next
+                    .clips
+                    .iter_mut()
+                    .find(|c| c.id == clip_id)
+                    .ok_or_else(|| format!("Clip `{clip_id}` not found"))?;
+                if let Some(n) = opt_str(args, "name") {
+                    clip.name = n.to_string();
                 }
+                if let Some(tid) = opt_str(args, "track_id") {
+                    clip.track_id = tid.to_string();
+                    if let Some(k) = new_track_kind {
+                        clip.kind = k;
+                    }
+                }
+                if let Some(s) = opt_f64(args, "timeline_start") {
+                    clip.timeline_start = s.max(0.0);
+                }
+                if let Some(d) = opt_f64(args, "duration") {
+                    clip.duration = d.max(0.05);
+                }
+                let changed = apply_clip_patch(clip, args)?;
+                (changed, clip.name.clone(), clip.timeline_start)
+            };
+            if vector_source_changed {
+                invalidate_clip_vector_for_resync(&mut next, clip_id);
             }
-            if let Some(s) = opt_f64(args, "timeline_start") {
-                clip.timeline_start = s.max(0.0);
-            }
-            if let Some(d) = opt_f64(args, "duration") {
-                clip.duration = d.max(0.05);
-            }
-            apply_clip_patch(clip, args)?;
-            let updated_clip = clip.clone();
-            commit_context_manifest(
+            let saved = commit_context_manifest(
                 &ctx,
                 next,
-                Some(format!("Updated {}", updated_clip.name)),
-                vec![updated_clip.id.clone()],
-                Some(updated_clip.timeline_start),
-                Some(updated_clip.name.clone()),
+                Some(format!("Updated {clip_name}")),
+                vec![clip_id.to_string()],
+                Some(clip_start),
+                Some(clip_name),
             )?;
+            let updated_clip = saved.clips.iter().find(|c| c.id == clip_id).cloned();
             Ok(ToolCallResult::json(json!({ "updated": true, "clip": updated_clip })))
         }
 
@@ -1587,11 +1627,144 @@ fn execute_tool_inner(
             Ok(ToolCallResult::text(content))
         }
 
+        "anakot_list_commands" => {
+            let category_filter = match opt_str(args, "category") {
+                Some(raw) => Some(parse_command_category(raw)?),
+                None => None,
+            };
+            let commands: Vec<Value> = list_commands()
+                .iter()
+                .filter(|spec| category_filter.is_none_or(|cat| spec.category == cat))
+                .map(|spec| {
+                    json!({
+                        "id": spec.id,
+                        "category": spec.category,
+                        "summary": spec.summary,
+                    })
+                })
+                .collect();
+            Ok(ToolCallResult::json(json!({
+                "count": commands.len(),
+                "commands": commands,
+            })))
+        }
+
+        "anakot_execute_command" => {
+            let cmd_id = req_str(args, "id")?;
+            let params = match args.get("params") {
+                None | Some(Value::Null) => json!({}),
+                Some(v) if v.is_object() => v.clone(),
+                Some(_) => return Err("Argument `params` must be a JSON object".to_string()),
+            };
+            let ctx = load_project_context(config_dir, explicit_project_root, active_project_root.as_deref())?;
+
+            if let Some(client) = &ctx.live_client {
+                let result = client.call(LiveBridgeCommand::ExecuteCommand {
+                    id: cmd_id.to_string(),
+                    params,
+                })?;
+                return Ok(ToolCallResult::json(json!({
+                    "ok": true,
+                    "mode": "live",
+                    "commandId": cmd_id,
+                    "result": result,
+                })));
+            }
+
+            let mut selection = parse_selection_arg(args)?;
+            let mut next = ctx.manifest.clone();
+            let text_measure = NoopTextMeasure;
+            let layout_runner = NoopLayoutRunner;
+            let mut services = CommandServices {
+                text_measure: &text_measure,
+                layout_runner: &layout_runner,
+            };
+            let outcome = dispatch_command(&mut next, &mut selection, &mut services, cmd_id, params)
+                .map_err(|e| e.to_string())?;
+            let pulse_ids: Vec<String> = Vec::new();
+            let saved = commit_context_manifest(
+                &ctx,
+                next,
+                Some(format!("Executed {cmd_id}")),
+                pulse_ids,
+                None,
+                None,
+            )?;
+            Ok(ToolCallResult::json(json!({
+                "ok": true,
+                "mode": "headless",
+                "outcome": outcome,
+                "selection": selection,
+                "sceneNodeCount": saved.scene.len(),
+                "summary": summarize_manifest(&saved, &ctx.motion_scenes),
+            })))
+        }
+
         other => Err(format!("Unknown tool `{other}`")),
     }
 }
 
-fn apply_clip_patch(clip: &mut Clip, args: &Value) -> Result<(), String> {
+fn parse_command_category(raw: &str) -> Result<CommandCategory, String> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "node" => Ok(CommandCategory::Node),
+        "shape" => Ok(CommandCategory::Shape),
+        "vector" => Ok(CommandCategory::Vector),
+        "paint" => Ok(CommandCategory::Paint),
+        "stroke" => Ok(CommandCategory::Stroke),
+        "text" => Ok(CommandCategory::Text),
+        "effect" => Ok(CommandCategory::Effect),
+        "layout" => Ok(CommandCategory::Layout),
+        other => Err(format!(
+            "Unknown command category `{other}` (use node, shape, vector, paint, stroke, text, effect, or layout)"
+        )),
+    }
+}
+
+fn parse_selection_arg(args: &Value) -> Result<SceneSelection, String> {
+    let Some(raw) = args.get("selection") else {
+        return Ok(SceneSelection::default());
+    };
+    if raw.is_null() {
+        return Ok(SceneSelection::default());
+    }
+    let arr = raw
+        .as_array()
+        .ok_or_else(|| "Argument `selection` must be an array of positive integer node IDs".to_string())?;
+    let mut node_ids = Vec::with_capacity(arr.len());
+    for item in arr {
+        let id = item
+            .as_u64()
+            .filter(|&v| v > 0)
+            .ok_or_else(|| "Selection node IDs must be positive integers".to_string())?;
+        node_ids.push(VectorNodeId(id));
+    }
+    Ok(SceneSelection { node_ids })
+}
+
+fn invalidate_clip_vector_for_resync(manifest: &mut ProjectManifest, clip_id: &str) {
+    let (old_root, old_cels) = {
+        let Some(clip) = manifest.clips.iter_mut().find(|c| c.id == clip_id) else {
+            return;
+        };
+        let cel_ids: Vec<VectorNodeId> = clip
+            .vector_cels
+            .as_ref()
+            .map(|track| track.cels.iter().map(|entry| entry.root_node_id).collect())
+            .unwrap_or_default();
+        let root = clip.vector.take();
+        clip.vector_cels = None;
+        (root, cel_ids)
+    };
+    if let Some(root_id) = old_root {
+        let _ = manifest.scene.remove_subtree(root_id);
+    }
+    for cel_id in old_cels {
+        let _ = manifest.scene.remove_subtree(cel_id);
+    }
+}
+
+fn apply_clip_patch(clip: &mut Clip, args: &Value) -> Result<bool, String> {
+    let mut vector_source_changed = false;
     if let Some(st) = opt_str(args, "strip_type") {
         let parsed: StripType = serde_json::from_value(Value::String(st.to_string()))
             .map_err(|e| format!("Invalid strip_type `{st}`: {e}"))?;
@@ -1638,6 +1811,7 @@ fn apply_clip_patch(clip: &mut Clip, args: &Value) -> Result<(), String> {
             .map_err(|e| format!("Invalid text strip data: {e}"))?;
         anakot_core::sanitize_text_strip_data(&mut parsed);
         clip.text = Some(parsed);
+        vector_source_changed = true;
         if clip.strip_type.is_none() {
             clip.strip_type = Some(StripType::Text);
         }
@@ -1647,6 +1821,7 @@ fn apply_clip_patch(clip: &mut Clip, args: &Value) -> Result<(), String> {
             .map_err(|e| format!("Invalid shape strip data: {e}"))?;
         parsed.sanitize();
         clip.shape = Some(parsed);
+        vector_source_changed = true;
         if clip.strip_type.is_none() {
             clip.strip_type = Some(StripType::Shape);
         }
@@ -1656,6 +1831,7 @@ fn apply_clip_patch(clip: &mut Clip, args: &Value) -> Result<(), String> {
             .map_err(|e| format!("Invalid paint strip data: {e}"))?;
         parsed.sanitize();
         clip.paint = Some(parsed);
+        vector_source_changed = true;
         if clip.strip_type.is_none() {
             clip.strip_type = Some(StripType::Paint);
         }
@@ -1699,7 +1875,7 @@ fn apply_clip_patch(clip: &mut Clip, args: &Value) -> Result<(), String> {
                 .map_err(|e| format!("Invalid step_keyframes map: {e}"))?,
         );
     }
-    Ok(())
+    Ok(vector_source_changed)
 }
 
 fn parse_modifier_param_value(raw: Option<&Value>) -> Result<ModifierParamValue, String> {

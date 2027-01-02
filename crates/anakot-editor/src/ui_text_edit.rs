@@ -16,19 +16,28 @@
 
 use crate::state::EditorState;
 use anakot_core::{
-    channel_of_track, evaluate_clip_property_at, has_color_keyframe_at, has_keyframe_at,
-    has_step_keyframe_at, reset_text_appearance, resolve_text_for_clip, rgba_to_hex,
-    sanitize_text_strip_data, shadow_polar_to_offset, toggle_color_keyframe,
-    toggle_property_keyframe, toggle_step_keyframe, Clip, EasingType, ProjectManifest,
-    ResolvedText, TextAlign as CoreTextAlign, TextDirection, TextFontStyle, TextOutline,
-    TextShadow, TextStripData, TextValign, TimelineTool,
+    channel_of_track, dispatch_command, evaluate_clip_property_at, has_color_keyframe_at,
+    has_keyframe_at, has_step_keyframe_at, reset_text_appearance, resolve_text_for_clip,
+    rgba_to_hex, sanitize_text_strip_data, shadow_polar_to_offset, toggle_color_keyframe,
+    toggle_property_keyframe, toggle_step_keyframe, Clip, CommandServices, EasingType, NodeKind,
+    NoopLayoutRunner, ParagraphStyle, ProjectManifest, ResolvedText, RunStyle, SceneSelection,
+    SceneStore, TextAlign as CoreTextAlign, TextAutoResize, TextDirection, TextFontStyle,
+    TextHorizontalAlign, TextOutline, TextShadow, TextStripData, TextValign, TextVerticalAlign,
+    TimelineTool, VectorNodeId, VectorTextData, VectorTextDirection,
 };
 use anakot_gpu::{UiBatchRenderer, UiRect};
+use anakot_text::{
+    caret_rect, clamp_char_boundary, hit_test, line_range_at, move_caret, selection_rects,
+    word_range_at, Affinity, EditKeyMotion, GlyphDecorationKind, ImePreedit, PreeditRange,
+    TextEngine, TextLayout, TextPosition,
+};
 use anakot_ui::theme;
 use anakot_ui::{
     draw_icon, draw_icon_button, draw_slider, draw_text_button, draw_text_input, ButtonTone,
     HitMap, Icon, InputState, KeyAction, TextAlign, TextEditState, TextRenderer, TextStyle,
 };
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 /// Focus field ID reserved for inline preview canvas text editing.
 pub const INLINE_TEXT_FIELD_ID: &str = "preview:inline_text_edit";
@@ -52,13 +61,22 @@ const GENERIC_FONT_FAMILIES: &[&str] = &["Sans-Serif", "Serif", "Monospace"];
 // Part 1: Inline Preview Canvas Text Editor
 // ===========================================================================
 
-/// Session state for double-click inline text editing directly on the preview stage.
+/// Session state for double-click inline text editing directly on the preview stage,
+/// backed by `anakot-text` glyph layout, hit-testing, caret, selection, and IME preedit geometry.
 #[derive(Debug, Clone, Default)]
 pub struct InlineTextEditState {
     pub clip_id: Option<String>,
     pub edit: TextEditState,
+    pub affinity: Affinity,
+    pub preferred_cross: Option<f64>,
+    pub preedit: ImePreedit,
     baseline_manifest: Option<ProjectManifest>,
     baseline_text: String,
+    text_engine: Option<Arc<TextEngine>>,
+    selecting_drag: bool,
+    last_stage_click_at: Option<Instant>,
+    last_stage_click_pos: [f32; 2],
+    click_streak: u8,
     /// Tracks whether the font family browser list is expanded inside the Text card.
     pub font_picker_expanded: bool,
     /// Scroll offset inside the font family picker list.
@@ -67,14 +85,7 @@ pub struct InlineTextEditState {
 
 impl InlineTextEditState {
     pub fn new() -> Self {
-        Self {
-            clip_id: None,
-            edit: TextEditState::new("", true),
-            baseline_manifest: None,
-            baseline_text: String::new(),
-            font_picker_expanded: false,
-            font_picker_page: 0,
-        }
+        Self::default()
     }
 
     pub fn is_active(&self) -> bool {
@@ -83,6 +94,101 @@ impl InlineTextEditState {
 
     pub fn is_editing_clip(&self, clip_id: &str) -> bool {
         self.clip_id.as_deref() == Some(clip_id)
+    }
+
+    /// Lazily initialize the shared `TextEngine` used for shaping/hit-test geometry.
+    pub fn ensure_text_engine(&mut self) -> Arc<TextEngine> {
+        Arc::clone(
+            self.text_engine
+                .get_or_insert_with(|| Arc::new(TextEngine::new())),
+        )
+    }
+
+    /// Update the active IME composition preedit text and optional caret offset.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn set_preedit(&mut self, text: impl Into<String>, cursor_offset: Option<usize>) {
+        self.preedit = ImePreedit {
+            text: text.into(),
+            cursor_offset,
+        };
+    }
+
+    /// Clear any active IME preedit composition string.
+    pub fn clear_preedit(&mut self) {
+        self.preedit = ImePreedit::default();
+    }
+
+    /// Return the display string with any active IME preedit spliced over the current selection.
+    pub fn composed_text_and_range(&self) -> (String, Option<PreeditRange>) {
+        let replace_range = if let Some((lo, hi)) = self.edit.selection_range() {
+            lo..hi
+        } else {
+            let cur = clamp_char_boundary(&self.edit.text, self.edit.cursor);
+            cur..cur
+        };
+        self.preedit.compose(&self.edit.text, replace_range)
+    }
+
+    /// Compute an `anakot-text` layout for `data` with optional preedit composition.
+    pub fn layout_data(
+        &mut self,
+        data: &VectorTextData,
+        max_width: Option<f64>,
+        preedit: Option<PreeditRange>,
+    ) -> Arc<TextLayout> {
+        let engine = self.ensure_text_engine();
+        engine.layout_with_preedit(data, max_width, None, preedit)
+    }
+
+    /// Apply a rich-text `RunStyle` JSON patch to the active selection range (or `baseStyle`
+    /// when nothing is selected) via `anakot_core::commands::dispatch_command("text.set_run_style")`.
+    /// Migrated `clip.vector` nodes stay synchronized inside the single coalesced undo session.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn apply_span_style(
+        &mut self,
+        state: &mut EditorState,
+        mut patch: serde_json::Value,
+    ) -> Result<bool, String> {
+        let Some(clip_id) = self.clip_id.clone() else {
+            return Ok(false);
+        };
+        let Some(root_id) = state
+            .manifest
+            .clips
+            .iter()
+            .find(|c| c.id == clip_id)
+            .and_then(|c| c.vector)
+        else {
+            return Ok(false);
+        };
+        let Some(text_node_id) = find_text_node_id(&state.manifest.scene, root_id) else {
+            return Ok(false);
+        };
+        let obj = patch
+            .as_object_mut()
+            .ok_or_else(|| "span style patch must be a JSON object".to_string())?;
+        obj.insert("nodeId".to_string(), serde_json::json!(text_node_id));
+        if let Some((lo, hi)) = self.edit.selection_range() {
+            obj.insert("start".to_string(), serde_json::json!(lo));
+            obj.insert("end".to_string(), serde_json::json!(hi));
+        }
+
+        let engine = self.ensure_text_engine();
+        let layout_runner = NoopLayoutRunner;
+        let mut services = CommandServices {
+            text_measure: engine.as_ref(),
+            layout_runner: &layout_runner,
+        };
+        let mut sel = SceneSelection::single(text_node_id);
+        dispatch_command(
+            &mut state.manifest,
+            &mut sel,
+            &mut services,
+            "text.set_run_style",
+            patch,
+        )
+        .map_err(|e| e.to_string())?;
+        Ok(true)
     }
 
     /// Enter inline editing mode for `clip_id`. Captures the pre-edit manifest so
@@ -122,6 +228,11 @@ impl InlineTextEditState {
         self.baseline_text = initial_text.clone();
         self.clip_id = Some(clip_id.to_string());
         self.edit = TextEditState::new(initial_text, true);
+        self.affinity = Affinity::Downstream;
+        self.preferred_cross = None;
+        self.preedit = ImePreedit::default();
+        self.selecting_drag = false;
+        self.click_streak = 0;
         // Select all on double-click entry so immediate typing replaces placeholder cleanly.
         self.edit.selection_anchor = if self.edit.text.is_empty() {
             None
@@ -134,32 +245,51 @@ impl InlineTextEditState {
     }
 
     /// Push the current draft text directly onto `state.manifest` for 60fps live preview
-    /// without pushing an undo entry yet.
+    /// without pushing an undo entry yet (syncs both legacy `clip.text` and migrated `clip.vector`).
     pub fn sync_live_draft(&self, state: &mut EditorState) {
         let Some(clip_id) = self.clip_id.as_deref() else {
             return;
         };
-        if let Some(clip) = state.manifest.clips.iter_mut().find(|c| c.id == clip_id) {
+        let root_id = if let Some(clip) = state.manifest.clips.iter_mut().find(|c| c.id == clip_id) {
             if let Some(td) = clip.text.as_mut() {
                 td.text = self.edit.text.clone();
+            }
+            clip.vector
+        } else {
+            None
+        };
+        if let Some(root) = root_id {
+            if let Some(text_id) = find_text_node_id(&state.manifest.scene, root) {
+                if let Some(node) = state.manifest.scene.get_mut(text_id) {
+                    if let NodeKind::Text { data } = &mut node.kind {
+                        data.characters = self.edit.text.clone();
+                        data.sanitize();
+                    }
+                }
             }
         }
         state.clip_text_edit.set_text(&self.edit.text);
     }
 
-    /// Finish inline editing, committing a single coalesced undo step if text changed.
+    /// Finish inline editing, committing a single coalesced undo step if text or rich runs changed.
     pub fn commit(&mut self, state: &mut EditorState, input: &mut InputState) -> bool {
         let Some(clip_id) = self.clip_id.take() else {
             return false;
         };
         let baseline_manifest = self.baseline_manifest.take();
         let baseline_text = std::mem::take(&mut self.baseline_text);
+        self.preedit = ImePreedit::default();
+        self.selecting_drag = false;
+        self.preferred_cross = None;
         if input.is_focused(INLINE_TEXT_FIELD_ID) {
             input.blur();
         }
 
         let edited = self.edit.text.clone();
-        if edited != baseline_text {
+        let scene_changed = baseline_manifest
+            .as_ref()
+            .is_some_and(|base| base.scene != state.manifest.scene);
+        if edited != baseline_text || scene_changed {
             let mut next = state.manifest.clone();
             if let Some(clip) = next.clips.iter_mut().find(|c| c.id == clip_id) {
                 let td = clip
@@ -192,6 +322,9 @@ impl InlineTextEditState {
         if let Some(base) = self.baseline_manifest.take() {
             state.manifest = base;
         }
+        self.preedit = ImePreedit::default();
+        self.selecting_drag = false;
+        self.preferred_cross = None;
         self.edit.set_text(&baseline_text);
         state.clip_text_edit.set_text(&baseline_text);
         if input.is_focused(INLINE_TEXT_FIELD_ID) {
@@ -199,6 +332,66 @@ impl InlineTextEditState {
         }
         true
     }
+}
+
+fn find_text_node_id(scene: &SceneStore, root_id: VectorNodeId) -> Option<VectorNodeId> {
+    let node = scene.get(root_id)?;
+    if matches!(node.kind, NodeKind::Text { .. }) {
+        return Some(root_id);
+    }
+    for &child_id in &node.children {
+        if let Some(found) = find_text_node_id(scene, child_id) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+fn build_inline_vector_text_data(
+    display_text: &str,
+    preview_style: TextStyle,
+    resolved: &ResolvedText,
+) -> VectorTextData {
+    let align = match preview_style.align {
+        TextAlign::Left => TextHorizontalAlign::Left,
+        TextAlign::Center => TextHorizontalAlign::Center,
+        TextAlign::Right => TextHorizontalAlign::Right,
+    };
+    let valign = match resolved.valign {
+        TextValign::Top => TextVerticalAlign::Top,
+        TextValign::Middle => TextVerticalAlign::Middle,
+        TextValign::Bottom => TextVerticalAlign::Bottom,
+    };
+    let direction = match resolved.direction {
+        TextDirection::Horizontal => VectorTextDirection::Horizontal,
+        TextDirection::Vertical => VectorTextDirection::Vertical,
+    };
+    let font_size = f64::from(preview_style.font_size.max(1.0));
+    let line_height = (f64::from(preview_style.line_height) / font_size).clamp(0.5, 5.0);
+    let mut data = VectorTextData {
+        characters: display_text.to_string(),
+        base_style: RunStyle {
+            font_family: resolved
+                .font_families
+                .first()
+                .cloned()
+                .unwrap_or_else(|| "Sans-Serif".to_string()),
+            font_size,
+            font_weight: resolved.font_weight,
+            line_height,
+            ..RunStyle::default()
+        },
+        runs: Vec::new(),
+        paragraph: ParagraphStyle {
+            align,
+            valign,
+            direction,
+            ..ParagraphStyle::default()
+        },
+        auto_resize: TextAutoResize::Height,
+    };
+    data.sanitize();
+    data
 }
 
 /// Detect double-clicks on any visible unlocked Text clip in `stage` and begin inline editing.
@@ -304,26 +497,86 @@ pub fn render_inline_text_editor_overlay(
         return true;
     }
 
-    // Click inside repositions caret to clicked line & column.
+    let inner = UiRect::new(
+        box_r.x + pad_x,
+        box_r.y + pad_y,
+        (box_r.w - pad_x * 2.0).max(20.0),
+        (box_r.h - pad_y * 2.0).max(16.0),
+    );
+    let (display_text, preedit_range) = inline.composed_text_and_range();
+    let vdata = build_inline_vector_text_data(&display_text, preview_style, &resolved);
+    let layout = inline.layout_data(&vdata, Some(f64::from(inner.w)), preedit_range);
+
+    // Click inside repositions caret via `anakot-text::hit_test` with double-word / triple-line selection.
     if input.mouse_pressed && box_r.contains(input.mouse_pos[0], input.mouse_pos[1]) {
         input.focus(INLINE_TEXT_FIELD_ID);
-        let inner = UiRect::new(
-            box_r.x + pad_x,
-            box_r.y + pad_y,
-            (box_r.w - pad_x * 2.0).max(20.0),
-            (box_r.h - pad_y * 2.0).max(16.0),
-        );
-        let next_cursor =
-            hit_test_multiline_caret(&inline.edit.text, inner, preview_style, input.mouse_pos, text);
-        inline.edit.cursor = next_cursor;
-        inline.edit.selection_anchor = None;
+        let now = Instant::now();
+        let is_chain = inline.last_stage_click_at.is_some_and(|prev| {
+            now.duration_since(prev) <= Duration::from_millis(400)
+                && (input.mouse_pos[0] - inline.last_stage_click_pos[0])
+                    .hypot(input.mouse_pos[1] - inline.last_stage_click_pos[1])
+                    <= 6.0
+        });
+        inline.click_streak = if is_chain {
+            (inline.click_streak % 3) + 1
+        } else {
+            1
+        };
+        inline.last_stage_click_at = Some(now);
+        inline.last_stage_click_pos = input.mouse_pos;
+
+        let rel_x = f64::from((input.mouse_pos[0] - inner.x).max(0.0));
+        let rel_y = f64::from((input.mouse_pos[1] - inner.y).max(0.0));
+        let pos = hit_test(&layout, &display_text, rel_x, rel_y);
+        let clamped_off = clamp_char_boundary(&inline.edit.text, pos.byte_offset);
+        inline.affinity = pos.affinity;
+        inline.preferred_cross = None;
+        match inline.click_streak {
+            2 => {
+                let wr = word_range_at(&inline.edit.text, clamped_off);
+                inline.edit.selection_anchor = Some(wr.start);
+                inline.edit.cursor = wr.end;
+                inline.selecting_drag = false;
+            }
+            3 => {
+                let lr = line_range_at(&layout, &display_text, pos.byte_offset);
+                inline.edit.selection_anchor = Some(clamp_char_boundary(&inline.edit.text, lr.start));
+                inline.edit.cursor = clamp_char_boundary(&inline.edit.text, lr.end);
+                inline.selecting_drag = false;
+            }
+            _ => {
+                if input.modifiers.shift && inline.edit.selection_anchor.is_none() {
+                    inline.edit.selection_anchor = Some(inline.edit.cursor);
+                } else if !input.modifiers.shift {
+                    inline.edit.selection_anchor = Some(clamped_off);
+                }
+                inline.edit.cursor = clamped_off;
+                inline.selecting_drag = true;
+            }
+        }
+    } else if inline.selecting_drag && input.mouse_down {
+        let rel_x = f64::from((input.mouse_pos[0] - inner.x).max(0.0));
+        let rel_y = f64::from((input.mouse_pos[1] - inner.y).max(0.0));
+        let pos = hit_test(&layout, &display_text, rel_x, rel_y);
+        inline.edit.cursor = clamp_char_boundary(&inline.edit.text, pos.byte_offset);
+        inline.affinity = pos.affinity;
+    }
+    if input.mouse_released || !input.mouse_down {
+        inline.selecting_drag = false;
+        if inline.click_streak == 1
+            && inline.edit.selection_anchor == Some(inline.edit.cursor)
+        {
+            inline.edit.selection_anchor = None;
+        }
     }
 
-    // Process keyboard events (including ArrowUp / ArrowDown multiline navigation).
+    // Process grapheme/word/line/vertical navigation via `anakot-text::move_caret`, then text edits.
     if input.is_focused(INLINE_TEXT_FIELD_ID) {
-        handle_vertical_arrow_keys(&mut inline.edit, input);
+        handle_navigation_keys(inline, &layout, &display_text, input);
         let res = inline.edit.handle_keys(input);
         if res.changed {
+            inline.clear_preedit();
+            inline.preferred_cross = None;
             inline.sync_live_draft(state);
         }
         if res.cancelled {
@@ -336,7 +589,7 @@ pub fn render_inline_text_editor_overlay(
         }
     }
 
-    // Draw focus chrome, selection highlight, text lines, and blinking caret on `overlay`.
+    // Draw focus chrome, selection rects, text lines, IME preedit underline, and blinking caret.
     overlay.push_clip(stage);
     overlay.push_shadow(box_r, 8.0, 12.0, theme::hex_alpha(0x000000, 0.55));
     overlay.push_rounded_rect(
@@ -347,56 +600,29 @@ pub fn render_inline_text_editor_overlay(
         1.75,
     );
 
-    let inner = UiRect::new(
-        box_r.x + pad_x,
-        box_r.y + pad_y,
-        (box_r.w - pad_x * 2.0).max(20.0),
-        (box_r.h - pad_y * 2.0).max(16.0),
-    );
+    if let Some((slo, shi)) = inline.edit.selection_range() {
+        for sr in selection_rects(&layout, &display_text, slo, shi) {
+            let r = UiRect::new(
+                inner.x + sr.x as f32,
+                inner.y + sr.y as f32,
+                sr.width.max(1.0) as f32,
+                sr.height.max(6.0) as f32,
+            );
+            overlay.push_rounded_rect(
+                r,
+                theme::active_theme().text_selection_color,
+                3.0,
+                [0.0; 4],
+                0.0,
+            );
+        }
+    }
+
     let line_h = preview_style.line_height.max(preview_style.font_size + 4.0);
-    let sel_range = inline.edit.selection_range();
-
-    let mut byte_offset = 0usize;
-    let lines: Vec<&str> = inline.edit.text.split('\n').collect();
-    let mut caret_drawn = false;
-
+    let lines: Vec<&str> = display_text.split('\n').collect();
     for (line_idx, line) in lines.iter().enumerate() {
-        let line_start = byte_offset;
-        let line_end = line_start + line.len();
         let ly = inner.y + line_idx as f32 * line_h;
         let line_rect = UiRect::new(inner.x, ly, inner.w, line_h);
-
-        let (line_w, _) = text.measure_line(line, preview_style);
-        let base_x = match preview_style.align {
-            TextAlign::Left => inner.x,
-            TextAlign::Center => inner.x + ((inner.w - line_w) * 0.5).max(0.0),
-            TextAlign::Right => inner.x + (inner.w - line_w).max(0.0),
-        };
-
-        // Selection highlight slice on this line
-        if let Some((slo, shi)) = sel_range {
-            let ov_lo = slo.max(line_start);
-            let ov_hi = shi.min(line_end);
-            if ov_hi > ov_lo || (slo <= line_start && shi > line_end) {
-                let rel_lo = ov_lo.saturating_sub(line_start).min(line.len());
-                let rel_hi = ov_hi.saturating_sub(line_start).min(line.len());
-                let (w0, _) = text.measure_line(&line[..rel_lo], preview_style);
-                let (w1, _) = text.measure_line(&line[..rel_hi], preview_style);
-                let extra = if shi > line_end { 6.0 } else { 0.0 };
-                let sx0 = (base_x + w0).clamp(inner.x, inner.x + inner.w);
-                let sx1 = (base_x + w1 + extra).clamp(inner.x, inner.x + inner.w);
-                if sx1 > sx0 + 0.5 {
-                    overlay.push_rounded_rect(
-                        UiRect::new(sx0, ly + 1.0, sx1 - sx0, (line_h - 2.0).max(6.0)),
-                        theme::active_theme().text_selection_color,
-                        3.0,
-                        [0.0; 4],
-                        0.0,
-                    );
-                }
-            }
-        }
-
         if !line.is_empty() {
             text.draw_label(overlay, line_rect, line, preview_style);
         } else if lines.len() == 1 {
@@ -410,28 +636,39 @@ pub fn render_inline_text_editor_overlay(
                 },
             );
         }
+    }
 
-        // Blinking caret
-        let cur = inline.edit.cursor.min(inline.edit.text.len());
-        if !caret_drawn && cur >= line_start && cur <= line_end {
-            caret_drawn = true;
-            if (state.time_sec * 2.0) as i32 % 2 == 0 {
-                let mut rel = cur - line_start;
-                while rel > 0 && !line.is_char_boundary(rel) {
-                    rel -= 1;
-                }
-                let (prefix_w, _) = text.measure_line(&line[..rel], preview_style);
-                let cx = (base_x + prefix_w + 0.5).clamp(inner.x, inner.x + inner.w);
-                overlay.push_line(
-                    [cx, ly + 2.0],
-                    [cx, ly + line_h - 2.0],
-                    2.0,
-                    theme::active_theme().accent_hover,
-                );
-            }
+    // Draw IME preedit underline straight from `anakot-text` decorations.
+    for deco in &layout.decorations {
+        if deco.kind == GlyphDecorationKind::PreeditUnderline {
+            overlay.push_line(
+                [inner.x + deco.x as f32, inner.y + deco.y as f32],
+                [
+                    inner.x + (deco.x + deco.width) as f32,
+                    inner.y + deco.y as f32,
+                ],
+                deco.height.max(1.5) as f32,
+                theme::active_theme().accent_hover,
+            );
         }
+    }
 
-        byte_offset = line_end + 1; // +1 for '\n'
+    // Blinking caret placed via exact `anakot-text::caret_rect`.
+    if (state.time_sec * 2.0) as i32 % 2 == 0 {
+        let caret = caret_rect(
+            &layout,
+            &display_text,
+            TextPosition::new(inline.edit.cursor, inline.affinity),
+        );
+        let cx = (inner.x + caret.x as f32).clamp(inner.x, inner.x + inner.w);
+        let cy0 = inner.y + caret.y as f32 + 1.0;
+        let cy1 = cy0 + caret.height.max(10.0) as f32 - 2.0;
+        overlay.push_line(
+            [cx, cy0],
+            [cx, cy1],
+            caret.width.max(1.8) as f32,
+            theme::active_theme().accent_hover,
+        );
     }
 
     // Subtle shortcut hint pill below (or above) the inline editor box
@@ -562,106 +799,51 @@ fn compute_inline_text_stage_rect(
     Some((UiRect::new(cx, cy, box_w, box_h), resolved, style))
 }
 
-fn hit_test_multiline_caret(
-    content: &str,
-    inner: UiRect,
-    style: TextStyle,
-    mouse_pos: [f32; 2],
-    text: &mut TextRenderer,
-) -> usize {
-    let line_h = style.line_height.max(style.font_size + 4.0);
-    let lines: Vec<&str> = content.split('\n').collect();
-    let target_line = (((mouse_pos[1] - inner.y) / line_h).floor() as isize)
-        .clamp(0, lines.len().saturating_sub(1) as isize) as usize;
-
-    let mut line_start = 0usize;
-    for l in &lines[..target_line] {
-        line_start += l.len() + 1;
-    }
-    let line = lines[target_line];
-    let (line_w, _) = text.measure_line(line, style);
-    let base_x = match style.align {
-        TextAlign::Left => inner.x,
-        TextAlign::Center => inner.x + ((inner.w - line_w) * 0.5).max(0.0),
-        TextAlign::Right => inner.x + (inner.w - line_w).max(0.0),
-    };
-    let rel_x = mouse_pos[0] - base_x;
-    if rel_x <= 0.0 {
-        return line_start;
-    }
-
-    let mut best_offset = line.len();
-    let mut best_dist = (line_w - rel_x).abs();
-    for (byte_idx, _) in line.char_indices() {
-        let (pw, _) = text.measure_line(&line[..byte_idx], style);
-        let d = (pw - rel_x).abs();
-        if d < best_dist {
-            best_dist = d;
-            best_offset = byte_idx;
-        }
-    }
-    line_start + best_offset
-}
-
-fn handle_vertical_arrow_keys(edit: &mut TextEditState, input: &mut InputState) {
-    let shift = input.modifiers.shift;
+fn handle_navigation_keys(
+    inline: &mut InlineTextEditState,
+    layout: &TextLayout,
+    display_text: &str,
+    input: &mut InputState,
+) {
+    let mods = input.modifiers;
     let mut remaining = Vec::with_capacity(input.keys_pressed.len());
     for key in std::mem::take(&mut input.keys_pressed) {
-        match key {
-            KeyAction::ArrowUp => {
-                if shift && edit.selection_anchor.is_none() {
-                    edit.selection_anchor = Some(edit.cursor);
-                }
-                edit.cursor = move_caret_vertical(&edit.text, edit.cursor, -1);
-                if !shift {
-                    edit.selection_anchor = None;
-                }
+        let motion = match key {
+            KeyAction::ArrowLeft if mods.primary() => Some(EditKeyMotion::WordLeft),
+            KeyAction::ArrowRight if mods.primary() => Some(EditKeyMotion::WordRight),
+            KeyAction::ArrowLeft => Some(EditKeyMotion::Left),
+            KeyAction::ArrowRight => Some(EditKeyMotion::Right),
+            KeyAction::ArrowUp => Some(EditKeyMotion::Up),
+            KeyAction::ArrowDown => Some(EditKeyMotion::Down),
+            KeyAction::Home if mods.primary() => Some(EditKeyMotion::DocStart),
+            KeyAction::End if mods.primary() => Some(EditKeyMotion::DocEnd),
+            KeyAction::Home => Some(EditKeyMotion::LineStart),
+            KeyAction::End => Some(EditKeyMotion::LineEnd),
+            _ => None,
+        };
+        if let Some(m) = motion {
+            let cur = clamp_char_boundary(&inline.edit.text, inline.edit.cursor);
+            if mods.shift && inline.edit.selection_anchor.is_none() {
+                inline.edit.selection_anchor = Some(cur);
             }
-            KeyAction::ArrowDown => {
-                if shift && edit.selection_anchor.is_none() {
-                    edit.selection_anchor = Some(edit.cursor);
-                }
-                edit.cursor = move_caret_vertical(&edit.text, edit.cursor, 1);
-                if !shift {
-                    edit.selection_anchor = None;
-                }
+            let (next_pos, next_cross) = move_caret(
+                layout,
+                display_text,
+                TextPosition::new(cur, inline.affinity),
+                m,
+                inline.preferred_cross,
+            );
+            inline.edit.cursor = clamp_char_boundary(&inline.edit.text, next_pos.byte_offset);
+            inline.affinity = next_pos.affinity;
+            inline.preferred_cross = next_cross;
+            if !mods.shift {
+                inline.edit.selection_anchor = None;
             }
-            other => remaining.push(other),
+        } else {
+            remaining.push(key);
         }
     }
     input.keys_pressed = remaining;
-}
-
-fn move_caret_vertical(text: &str, cursor: usize, delta_lines: isize) -> usize {
-    let cur = cursor.min(text.len());
-    let mut line_starts = vec![0usize];
-    for (idx, b) in text.bytes().enumerate() {
-        if b == b'\n' {
-            line_starts.push(idx + 1);
-        }
-    }
-    let cur_line = line_starts
-        .partition_point(|&start| start <= cur)
-        .saturating_sub(1);
-    let target_line = (cur_line as isize + delta_lines)
-        .clamp(0, line_starts.len().saturating_sub(1) as isize) as usize;
-    if target_line == cur_line {
-        return if delta_lines < 0 { 0 } else { text.len() };
-    }
-    let col_chars = text[line_starts[cur_line]..cur].chars().count();
-    let target_start = line_starts[target_line];
-    let target_end = if target_line + 1 < line_starts.len() {
-        line_starts[target_line + 1] - 1
-    } else {
-        text.len()
-    };
-    let target_slice = &text[target_start..target_end];
-    let offset = target_slice
-        .char_indices()
-        .nth(col_chars)
-        .map(|(i, _)| i)
-        .unwrap_or(target_slice.len());
-    target_start + offset
 }
 
 // ===========================================================================
@@ -2230,13 +2412,78 @@ mod tests {
     }
 
     #[test]
-    fn vertical_arrow_navigation_moves_between_lines() {
-        let s = "Hello\nWorld!\nEnd";
-        // Cursor at index 2 ('l' on line 0) -> down moves to line 1 col 2 ('r', index 6+2=8)
-        assert_eq!(move_caret_vertical(s, 2, 1), 8);
-        // Down from col 5 on line 1 ('!', index 11) -> line 2 clamps to end ("End", index 16)
-        assert_eq!(move_caret_vertical(s, 11, 1), 16);
-        // Up from index 8 ('r' on line 1) -> line 0 col 2 (index 2)
-        assert_eq!(move_caret_vertical(s, 8, -1), 2);
+    fn anakot_text_navigation_selection_and_preedit_work() {
+        let mut inline = InlineTextEditState::new();
+        inline.edit = TextEditState::new("Hello World!\nSecond Line", true);
+        let data = VectorTextData {
+            characters: inline.edit.text.clone(),
+            auto_resize: TextAutoResize::Height,
+            ..VectorTextData::default()
+        };
+        let layout = inline.layout_data(&data, Some(400.0), None);
+        let wr = word_range_at(&inline.edit.text, 7);
+        assert_eq!(&inline.edit.text[wr.clone()], "World");
+        let lr = line_range_at(&layout, &inline.edit.text, 2);
+        assert_eq!(lr.start, 0);
+        assert!(!selection_rects(&layout, &inline.edit.text, 0, 5).is_empty());
+
+        let mut input = InputState::new();
+        inline.edit.cursor = 2;
+        inline.edit.selection_anchor = None;
+        input.keys_pressed = vec![KeyAction::ArrowDown];
+        let text_copy = inline.edit.text.clone();
+        handle_navigation_keys(&mut inline, &layout, &text_copy, &mut input);
+        assert!(inline.edit.cursor > 12);
+        assert!(inline.preferred_cross.is_some());
+
+        // IME preedit splices cleanly and produces a PreeditUnderline decoration.
+        inline.edit.selection_anchor = Some(0);
+        inline.edit.cursor = 5;
+        inline.set_preedit("สวัสดี", Some(6));
+        let (composed, pre_range) = inline.composed_text_and_range();
+        assert!(composed.starts_with("สวัสดี"));
+        let p_data = VectorTextData {
+            characters: composed.clone(),
+            ..VectorTextData::default()
+        };
+        let p_layout = inline.layout_data(&p_data, Some(400.0), pre_range);
+        assert!(
+            p_layout
+                .decorations
+                .iter()
+                .any(|d| d.kind == GlyphDecorationKind::PreeditUnderline)
+        );
+    }
+
+    #[test]
+    fn rich_span_style_dispatches_text_set_run_style_on_selection() {
+        let (mut state, clip_id) = make_state_with_text_clip("Styled Span");
+        let mut inline = InlineTextEditState::new();
+        let mut input = InputState::new();
+        assert!(inline.begin(&mut state, &clip_id, &mut input));
+        inline.edit.selection_anchor = Some(0);
+        inline.edit.cursor = 6;
+        let applied = inline
+            .apply_span_style(&mut state, serde_json::json!({ "fontWeight": 700 }))
+            .expect("dispatch text.set_run_style");
+        assert!(applied);
+        let root = state
+            .manifest
+            .clips
+            .iter()
+            .find(|c| c.id == clip_id)
+            .unwrap()
+            .vector
+            .expect("migrated vector root");
+        let text_id = find_text_node_id(&state.manifest.scene, root).expect("text node");
+        if let NodeKind::Text { data } = &state.manifest.scene.get(text_id).unwrap().kind {
+            assert_eq!(data.runs.len(), 1);
+            assert_eq!(data.runs[0].start, 0);
+            assert_eq!(data.runs[0].end, 6);
+            assert_eq!(data.runs[0].style.font_weight, 700);
+        } else {
+            panic!("expected Text node");
+        }
+        assert!(inline.commit(&mut state, &mut input));
     }
 }

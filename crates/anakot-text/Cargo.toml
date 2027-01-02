@@ -1,0 +1,14 @@
+[package]
+name = "anakot-text"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Vector text shaping, font catalog, caret/IME geometry, and outline extraction"
+
+[dependencies]
+anakot-core.workspace = true
+anakot-vector.workspace = true
+cosmic-text.workspace = true
+skrifa = "0.22"
+unicode-bidi.workspace = true
+unicode-segmentation.workspace = true

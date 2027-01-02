@@ -162,6 +162,7 @@ mod tests {
             preview_range: None,
             color_management: None,
             default_font_family: None,
+            scene: crate::scene::SceneStore::default(),
             created_at: String::new(),
             updated_at: String::new(),
         };

@@ -13,13 +13,16 @@ anakot-agents = { workspace = true }
 anakot-core = { workspace = true }
 anakot-export = { workspace = true }
 anakot-gpu = { workspace = true }
+anakot-layout = { workspace = true }
 anakot-mcp = { workspace = true }
 anakot-media = { workspace = true }
 anakot-project = { workspace = true }
 anakot-settings = { workspace = true }
+anakot-text = { workspace = true }
 anakot-tts = { workspace = true }
 anakot-ui = { workspace = true }
 anakot-updater = { workspace = true }
+anakot-vector = { workspace = true }
 arboard = { workspace = true }
 base64 = { workspace = true }
 chrono = { workspace = true }

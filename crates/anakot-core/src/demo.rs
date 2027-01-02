@@ -588,6 +588,7 @@ pub fn create_demo_project() -> DemoProjectBundle {
         preview_range: None,
         color_management: None,
         default_font_family: None,
+        scene: crate::scene::SceneStore::default(),
         created_at: "2026-12-27T00:00:00Z".into(),
         updated_at: "2026-12-27T00:00:00Z".into(),
     };

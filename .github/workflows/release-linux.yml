@@ -124,6 +124,10 @@ jobs:
             libxkbcommon-dev \
             libwayland-dev \
             libgtk-3-dev \
+            fonts-dejavu-core \
+            fonts-thai-tlwg \
+            fonts-noto-cjk \
+            fonts-noto-color-emoji \
             ffmpeg
 
       - name: Install Khronos Slang compiler (slangc)

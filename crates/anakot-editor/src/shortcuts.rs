@@ -810,6 +810,28 @@ pub fn dispatch_studio_shortcut(
         mods,
     );
     let Some(def) = def else {
+        if let Some(cmd_id) = crate::commands::match_command_shortcut(key, mods) {
+            let ids: Vec<anakot_core::VectorNodeId> = if !state.scene_selection.node_ids.is_empty()
+            {
+                state.scene_selection.node_ids.clone()
+            } else if let Some(vid) = state.primary_selected_clip().and_then(|c| c.vector) {
+                vec![vid]
+            } else {
+                state.show_toast("Select a vector node first");
+                return true;
+            };
+            let params = match cmd_id {
+                "node.group" => serde_json::json!({ "nodeIds": ids }),
+                "node.ungroup" | "shape.outline_stroke" | "shape.flatten" | "layout.enable" => {
+                    serde_json::json!({ "nodeId": ids[0] })
+                }
+                _ => serde_json::json!({}),
+            };
+            if let Err(err) = state.execute_command(cmd_id, params) {
+                state.show_toast(format!("{cmd_id}: {err}"));
+            }
+            return true;
+        }
         return false;
     };
     execute_action(state, input, def.action);
@@ -827,6 +849,17 @@ fn execute_action(state: &mut EditorState, input: &mut InputState, action: Short
                 _ => state.close_modal(),
             }
             state.close_all_popovers();
+            state.shape_flyout_open = false;
+            if state.design_mode_active
+                && matches!(
+                    state.tool_controller.gesture,
+                    crate::tools::pointer::GestureState::Idle
+                )
+                && !state.tool_controller.vector_edit.is_active()
+            {
+                state.design_mode_active = false;
+                state.tool_controller.set_tool(crate::tools::ToolId::Move);
+            }
             state.select_object_mode = false;
             if state.layout_cfg.fullscreen_preview {
                 state.toggle_preview_workspace();
@@ -1366,5 +1399,77 @@ pub fn render_shortcuts_modal(
     .clicked
     {
         state.close_modal();
+    }
+}
+
+#[cfg(test)]
+mod command_shortcut_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn studio_command_shortcuts_build_node_params_for_group_and_flatten() {
+        let mut state = EditorState::new_demo(false);
+        let mut input = InputState::new();
+        let ctrl_g = Modifiers {
+            ctrl: true,
+            shift: false,
+            alt: false,
+            meta: false,
+        };
+        let ctrl_shift_f = Modifiers {
+            ctrl: true,
+            shift: true,
+            alt: false,
+            meta: false,
+        };
+
+        // Empty selection shows guidance toast instead of InvalidParams error.
+        assert!(dispatch_studio_shortcut(
+            &mut state,
+            &mut input,
+            &KeyAction::Character("g".into()),
+            ctrl_g
+        ));
+        assert!(state
+            .toast
+            .as_ref()
+            .is_some_and(|(m, _)| m.contains("Select a vector node")));
+
+        // Group two rects via Ctrl+G.
+        let r1 = state
+            .execute_command("node.create", json!({ "x": 0.0, "y": 0.0, "width": 40.0, "height": 40.0 }))
+            .unwrap()
+            .created_ids[0];
+        let r2 = state
+            .execute_command("node.create", json!({ "x": 50.0, "y": 0.0, "width": 40.0, "height": 40.0 }))
+            .unwrap()
+            .created_ids[0];
+        state.scene_selection.node_ids = vec![r1, r2];
+        assert!(dispatch_studio_shortcut(
+            &mut state,
+            &mut input,
+            &KeyAction::Character("g".into()),
+            ctrl_g
+        ));
+        assert_eq!(state.scene_selection.node_ids.len(), 1);
+        let group_id = state.scene_selection.node_ids[0];
+        assert!(matches!(
+            state.manifest.scene.get(group_id).map(|n| &n.kind),
+            Some(anakot_core::NodeKind::Group)
+        ));
+
+        // Flatten single rect via Ctrl+Shift+F.
+        state.scene_selection.node_ids = vec![r1];
+        assert!(dispatch_studio_shortcut(
+            &mut state,
+            &mut input,
+            &KeyAction::Character("f".into()),
+            ctrl_shift_f
+        ));
+        assert!(matches!(
+            state.manifest.scene.get(r1).map(|n| &n.kind),
+            Some(anakot_core::NodeKind::Vector { .. })
+        ));
     }
 }

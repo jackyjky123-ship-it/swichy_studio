@@ -6,6 +6,7 @@ license.workspace = true
 description = "Core timebase, project manifest, declarative JSON motion scene graph, timeline engine, and undo history"
 
 [dependencies]
+anakot-vector.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

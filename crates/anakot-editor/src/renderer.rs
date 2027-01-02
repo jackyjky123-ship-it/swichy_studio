@@ -846,43 +846,53 @@ impl StudioRenderer {
                     }
                 }
                 anakot_core::StripType::Shape => {
-                    if let Some(resolved_shape) = anakot_core::resolve_shape_for_clip(clip, local_t) {
-                        let flip_x = if clip.flip_x == Some(true) { -1.0 } else { 1.0 };
-                        let flip_y = if clip.flip_y == Some(true) { -1.0 } else { 1.0 };
-                        self.compositor.render_shape_layer(
-                            ctx,
-                            &mut encoder,
-                            &self.stage_target,
-                            &clip.id,
-                            &resolved_shape,
-                            state.manifest.width,
-                            state.manifest.height,
-                            local_t,
-                            [clip_dx, clip_dy],
-                            [clip_sx * flip_x, clip_sy * flip_y],
-                            clip_rot,
-                            clip_op,
-                            blend_mode,
-                            trans,
-                            &mods,
-                        );
-                    }
-                }
-                anakot_core::StripType::Text => {
-                    if !state.inline_text_edit.is_editing_clip(&clip.id) {
-                        if let Some(resolved_text) = anakot_core::resolve_text_for_clip(
+                    let flip_x = if clip.flip_x == Some(true) { -1.0 } else { 1.0 };
+                    let flip_y = if clip.flip_y == Some(true) { -1.0 } else { 1.0 };
+                    let interactive_lod = state.is_playing
+                        || state.active_drag.is_some()
+                        || !matches!(
+                            state.tool_controller.gesture,
+                            crate::tools::pointer::GestureState::Idle
+                        )
+                        || input.mouse_down;
+                    let render_scale = if !interactive_lod {
+                        1.0
+                    } else if state.manifest.width > 1920 || state.manifest.height > 1080 {
+                        0.25
+                    } else {
+                        0.5
+                    };
+                    if clip.vector.is_some() {
+                        if let Some(evaluated) = anakot_core::evaluate_vector_clip_at(
                             clip,
+                            &state.manifest.scene,
                             local_t,
-                            state.resolved_default_font_family(),
                         ) {
-                            let flip_x = if clip.flip_x == Some(true) { -1.0 } else { 1.0 };
-                            let flip_y = if clip.flip_y == Some(true) { -1.0 } else { 1.0 };
-                            self.compositor.render_text_layer(
+                            let underlay_buf = if anakot_gpu::vector_raster::effects::evaluated_needs_stage_underlay(
+                                &state.manifest.scene,
+                                &evaluated,
+                            ) {
+                                ctx.queue().submit([encoder.finish()]);
+                                encoder = ctx.device().create_command_encoder(
+                                    &wgpu::CommandEncoderDescriptor {
+                                        label: Some("anakot-studio-frame"),
+                                    },
+                                );
+                                ctx.readback_rgba8(&self.stage_target).ok()
+                            } else {
+                                None
+                            };
+                            let stage_underlay = underlay_buf
+                                .as_deref()
+                                .map(|buf| (buf, self.stage_target.width, self.stage_target.height));
+                            self.compositor.render_vector_layer_lod(
                                 ctx,
                                 &mut encoder,
                                 &self.stage_target,
                                 &clip.id,
-                                &resolved_text,
+                                clip,
+                                &state.manifest.scene,
+                                &evaluated,
                                 state.manifest.width,
                                 state.manifest.height,
                                 local_t,
@@ -893,42 +903,266 @@ impl StudioRenderer {
                                 blend_mode,
                                 trans,
                                 &mods,
+                                anakot_gpu::PaintOnionSkinFlags::NONE,
+                                state.project_root.as_deref(),
+                                stage_underlay,
+                                render_scale,
                             );
+                        }
+                    } else if clip.shape.is_some() {
+                        let mut tmp_scene = anakot_core::SceneStore::default();
+                        let mut tmp_clip = clip.clone();
+                        if let Some(root_id) =
+                            anakot_core::migrate_shape_clip(&tmp_clip, &mut tmp_scene)
+                        {
+                            tmp_clip.vector = Some(root_id);
+                            if let Some(evaluated) =
+                                anakot_core::evaluate_vector_clip_at(&tmp_clip, &tmp_scene, local_t)
+                            {
+                                self.compositor.render_vector_layer_lod(
+                                    ctx,
+                                    &mut encoder,
+                                    &self.stage_target,
+                                    &clip.id,
+                                    &tmp_clip,
+                                    &tmp_scene,
+                                    &evaluated,
+                                    state.manifest.width,
+                                    state.manifest.height,
+                                    local_t,
+                                    [clip_dx, clip_dy],
+                                    [clip_sx * flip_x, clip_sy * flip_y],
+                                    clip_rot,
+                                    clip_op,
+                                    blend_mode,
+                                    trans,
+                                    &mods,
+                                    anakot_gpu::PaintOnionSkinFlags::NONE,
+                                    state.project_root.as_deref(),
+                                    None,
+                                    render_scale,
+                                );
+                            }
+                        }
+                    }
+                }
+                anakot_core::StripType::Text => {
+                    if !state.inline_text_edit.is_editing_clip(&clip.id) {
+                        let flip_x = if clip.flip_x == Some(true) { -1.0 } else { 1.0 };
+                        let flip_y = if clip.flip_y == Some(true) { -1.0 } else { 1.0 };
+                        let interactive_lod = state.is_playing
+                            || state.active_drag.is_some()
+                            || !matches!(
+                                state.tool_controller.gesture,
+                                crate::tools::pointer::GestureState::Idle
+                            )
+                            || input.mouse_down;
+                        let render_scale = if !interactive_lod {
+                            1.0
+                        } else if state.manifest.width > 1920 || state.manifest.height > 1080 {
+                            0.25
+                        } else {
+                            0.5
+                        };
+                        if clip.vector.is_some() {
+                            if let Some(evaluated) = anakot_core::evaluate_vector_clip_at(
+                                clip,
+                                &state.manifest.scene,
+                                local_t,
+                            ) {
+                                let underlay_buf = if anakot_gpu::vector_raster::effects::evaluated_needs_stage_underlay(
+                                    &state.manifest.scene,
+                                    &evaluated,
+                                ) {
+                                    ctx.queue().submit([encoder.finish()]);
+                                    encoder = ctx.device().create_command_encoder(
+                                        &wgpu::CommandEncoderDescriptor {
+                                            label: Some("anakot-studio-frame"),
+                                        },
+                                    );
+                                    ctx.readback_rgba8(&self.stage_target).ok()
+                                } else {
+                                    None
+                                };
+                                let stage_underlay = underlay_buf.as_deref().map(|buf| {
+                                    (buf, self.stage_target.width, self.stage_target.height)
+                                });
+                                self.compositor.render_vector_layer_lod(
+                                    ctx,
+                                    &mut encoder,
+                                    &self.stage_target,
+                                    &clip.id,
+                                    clip,
+                                    &state.manifest.scene,
+                                    &evaluated,
+                                    state.manifest.width,
+                                    state.manifest.height,
+                                    local_t,
+                                    [clip_dx, clip_dy],
+                                    [clip_sx * flip_x, clip_sy * flip_y],
+                                    clip_rot,
+                                    clip_op,
+                                    blend_mode,
+                                    trans,
+                                    &mods,
+                                    anakot_gpu::PaintOnionSkinFlags::NONE,
+                                    state.project_root.as_deref(),
+                                    stage_underlay,
+                                    render_scale,
+                                );
+                            }
+                        } else if clip.text.is_some() {
+                            let mut tmp_scene = anakot_core::SceneStore::default();
+                            let mut tmp_clip = clip.clone();
+                            if let Some(root_id) = anakot_core::migrate_text_clip(
+                                &tmp_clip,
+                                &mut tmp_scene,
+                                state.resolved_default_font_family(),
+                            ) {
+                                tmp_clip.vector = Some(root_id);
+                                if let Some(evaluated) = anakot_core::evaluate_vector_clip_at(
+                                    &tmp_clip, &tmp_scene, local_t,
+                                ) {
+                                    self.compositor.render_vector_layer_lod(
+                                        ctx,
+                                        &mut encoder,
+                                        &self.stage_target,
+                                        &clip.id,
+                                        &tmp_clip,
+                                        &tmp_scene,
+                                        &evaluated,
+                                        state.manifest.width,
+                                        state.manifest.height,
+                                        local_t,
+                                        [clip_dx, clip_dy],
+                                        [clip_sx * flip_x, clip_sy * flip_y],
+                                        clip_rot,
+                                        clip_op,
+                                        blend_mode,
+                                        trans,
+                                        &mods,
+                                        anakot_gpu::PaintOnionSkinFlags::NONE,
+                                        state.project_root.as_deref(),
+                                        None,
+                                        render_scale,
+                                    );
+                                }
+                            }
                         }
                     }
                 }
                 anakot_core::StripType::Paint => {
-                    if let Some(resolved_paint) = anakot_core::resolve_paint_at(clip, local_t) {
-                        let flip_x = if clip.flip_x == Some(true) { -1.0 } else { 1.0 };
-                        let flip_y = if clip.flip_y == Some(true) { -1.0 } else { 1.0 };
-                        let is_selected = state
-                            .selected_clip_ids
-                            .first()
-                            .is_some_and(|id| id == &clip.id);
-                        let onion = if is_selected {
-                            state.paint_preview.onion_flags()
-                        } else {
-                            anakot_gpu::PaintOnionSkinFlags::NONE
-                        };
-                        self.compositor.render_paint_layer(
-                            ctx,
-                            &mut encoder,
-                            &self.stage_target,
-                            &clip.id,
-                            &resolved_paint,
+                    let flip_x = if clip.flip_x == Some(true) { -1.0 } else { 1.0 };
+                    let flip_y = if clip.flip_y == Some(true) { -1.0 } else { 1.0 };
+                    let is_selected = state
+                        .selected_clip_ids
+                        .first()
+                        .is_some_and(|id| id == &clip.id);
+                    let onion = if is_selected {
+                        state.paint_preview.onion_flags()
+                    } else {
+                        anakot_gpu::PaintOnionSkinFlags::NONE
+                    };
+                    let interactive_lod = state.is_playing
+                        || state.active_drag.is_some()
+                        || !matches!(
+                            state.tool_controller.gesture,
+                            crate::tools::pointer::GestureState::Idle
+                        )
+                        || input.mouse_down;
+                    let render_scale = if !interactive_lod {
+                        1.0
+                    } else if state.manifest.width > 1920 || state.manifest.height > 1080 {
+                        0.25
+                    } else {
+                        0.5
+                    };
+                    if clip.vector.is_some() {
+                        if let Some(evaluated) = anakot_core::evaluate_vector_clip_at(
+                            clip,
+                            &state.manifest.scene,
+                            local_t,
+                        ) {
+                            let underlay_buf = if anakot_gpu::vector_raster::effects::evaluated_needs_stage_underlay(
+                                &state.manifest.scene,
+                                &evaluated,
+                            ) {
+                                ctx.queue().submit([encoder.finish()]);
+                                encoder = ctx.device().create_command_encoder(
+                                    &wgpu::CommandEncoderDescriptor {
+                                        label: Some("anakot-studio-frame"),
+                                    },
+                                );
+                                ctx.readback_rgba8(&self.stage_target).ok()
+                            } else {
+                                None
+                            };
+                            let stage_underlay = underlay_buf
+                                .as_deref()
+                                .map(|buf| (buf, self.stage_target.width, self.stage_target.height));
+                            self.compositor.render_vector_layer_lod(
+                                ctx,
+                                &mut encoder,
+                                &self.stage_target,
+                                &clip.id,
+                                clip,
+                                &state.manifest.scene,
+                                &evaluated,
+                                state.manifest.width,
+                                state.manifest.height,
+                                local_t,
+                                [clip_dx, clip_dy],
+                                [clip_sx * flip_x, clip_sy * flip_y],
+                                clip_rot,
+                                clip_op,
+                                blend_mode,
+                                trans,
+                                &mods,
+                                onion,
+                                state.project_root.as_deref(),
+                                stage_underlay,
+                                render_scale,
+                            );
+                        }
+                    } else if clip.paint.is_some() {
+                        let mut tmp_scene = anakot_core::SceneStore::default();
+                        let mut tmp_clip = clip.clone();
+                        if let Some((root_id, cels)) = anakot_core::migrate_paint_clip(
+                            &tmp_clip,
+                            &mut tmp_scene,
                             state.manifest.width,
                             state.manifest.height,
-                            local_t,
-                            [clip_dx, clip_dy],
-                            [clip_sx * flip_x, clip_sy * flip_y],
-                            clip_rot,
-                            clip_op,
-                            blend_mode,
-                            trans,
-                            &mods,
-                            onion,
-                            state.project_root.as_deref(),
-                        );
+                        ) {
+                            tmp_clip.vector = Some(root_id);
+                            tmp_clip.vector_cels = Some(cels);
+                            if let Some(evaluated) =
+                                anakot_core::evaluate_vector_clip_at(&tmp_clip, &tmp_scene, local_t)
+                            {
+                                self.compositor.render_vector_layer_lod(
+                                    ctx,
+                                    &mut encoder,
+                                    &self.stage_target,
+                                    &clip.id,
+                                    &tmp_clip,
+                                    &tmp_scene,
+                                    &evaluated,
+                                    state.manifest.width,
+                                    state.manifest.height,
+                                    local_t,
+                                    [clip_dx, clip_dy],
+                                    [clip_sx * flip_x, clip_sy * flip_y],
+                                    clip_rot,
+                                    clip_op,
+                                    blend_mode,
+                                    trans,
+                                    &mods,
+                                    onion,
+                                    state.project_root.as_deref(),
+                                    None,
+                                    render_scale,
+                                );
+                            }
+                        }
                     }
                 }
                 _ => {}
@@ -939,28 +1173,41 @@ impl StudioRenderer {
                 && clip.text.is_some()
                 && !state.inline_text_edit.is_editing_clip(&clip.id)
             {
-                if let Some(resolved_text) = anakot_core::resolve_text_for_clip(
-                    clip,
-                    local_t,
+                let mut tmp_scene = anakot_core::SceneStore::default();
+                let mut tmp_clip = clip.clone();
+                if let Some(root_id) = anakot_core::migrate_text_clip(
+                    &tmp_clip,
+                    &mut tmp_scene,
                     state.resolved_default_font_family(),
                 ) {
-                    self.compositor.render_text_layer(
-                        ctx,
-                        &mut encoder,
-                        &self.stage_target,
-                        &clip.id,
-                        &resolved_text,
-                        state.manifest.width,
-                        state.manifest.height,
-                        local_t,
-                        [clip_dx, clip_dy],
-                        [clip_sx, clip_sy],
-                        clip_rot,
-                        clip_op,
-                        blend_mode,
-                        trans,
-                        &mods,
-                    );
+                    tmp_clip.vector = Some(root_id);
+                    if let Some(evaluated) =
+                        anakot_core::evaluate_vector_clip_at(&tmp_clip, &tmp_scene, local_t)
+                    {
+                        self.compositor.render_vector_layer_lod(
+                            ctx,
+                            &mut encoder,
+                            &self.stage_target,
+                            &format!("{}-caption", clip.id),
+                            &tmp_clip,
+                            &tmp_scene,
+                            &evaluated,
+                            state.manifest.width,
+                            state.manifest.height,
+                            local_t,
+                            [clip_dx, clip_dy],
+                            [clip_sx, clip_sy],
+                            clip_rot,
+                            clip_op,
+                            blend_mode,
+                            trans,
+                            &mods,
+                            anakot_gpu::PaintOnionSkinFlags::NONE,
+                            state.project_root.as_deref(),
+                            None,
+                            1.0,
+                        );
+                    }
                 }
             }
         }

@@ -130,9 +130,16 @@ pub fn render_preview_chrome(
         state.inline_text_edit = inline;
     }
 
-    // Pointer (V) direct stage drag for text, media, and motion clips.
+    // Pointer (V) direct stage drag for text, media, and motion clips,
+    // or active Phase 8 vector ToolController interaction + overlay rendering.
+    let active_vector_tool = state.design_mode_active
+        || state.tool_controller.active_tool != crate::tools::ToolId::Move;
     if !paint_consumed_stage && !inline_text_active {
-        handle_stage_pointer_move(state, layout.preview_stage, text, input);
+        if active_vector_tool && !state.select_object_mode && !state.show_ruler {
+            handle_stage_vector_tools(state, layout.preview_stage, overlay, text, input);
+        } else {
+            handle_stage_pointer_move(state, layout.preview_stage, text, input);
+        }
     }
     // Object-selection drag interaction directly on the preview stage.
     handle_stage_object_selection(state, layout.preview_stage, text, hits, input);
@@ -178,13 +185,16 @@ fn render_tool_rail(
         theme::active_theme().border_subtle,
     );
 
-    // Adaptive sizing guarantees all 8 tools fit cleanly with ZERO clipping even at 960×600!
+    // Adaptive sizing guarantees all tools (incl. Design/Shape flyout) fit cleanly at 960×600!
     let top_pad = 6.0;
     let bot_pad = 6.0;
-    let divider_extra = 10.0; // 2 subtle section dividers (5px each)
+    let divider_extra = 15.0; // 3 subtle section dividers (5px each)
+    let slot_count = 9.0;
     let avail_h = (rail.h - top_pad - bot_pad - divider_extra).max(120.0);
-    let btn_s = ((avail_h - 18.0) / 8.0).clamp(17.0, 28.0).floor();
-    let gap = ((avail_h - btn_s * 8.0) / 7.0).clamp(2.0, 5.0).floor();
+    let btn_s = ((avail_h - 16.0) / slot_count).clamp(16.0, 28.0).floor();
+    let gap = ((avail_h - btn_s * slot_count) / (slot_count - 1.0))
+        .clamp(2.0, 5.0)
+        .floor();
     let bx = rail.x + (rail.w - btn_s) * 0.5;
     let mut y = rail.y + top_pad;
 
@@ -419,6 +429,93 @@ fn render_tool_rail(
         state.collision_mode = CollisionMode::NewTrack;
         state.show_toast("Collision: New Track (Alt+N)");
     }
+    y += btn_s + gap + 2.0;
+
+    ui.push_line(
+        [rail.x + 8.0, y],
+        [rail.x + rail.w - 8.0, y],
+        1.0,
+        theme::active_theme().border_subtle,
+    );
+    y += 3.0;
+
+    // 8. Design / Shape Flyout group (all 14 FIRST_SHIP tools)
+    let r8 = UiRect::new(bx, y, btn_s, btn_s);
+    let resp8 = draw_icon_button(
+        ui,
+        text,
+        hits,
+        input,
+        "preview:tool_flyout",
+        r8,
+        Icon::Sparkles,
+        if state.shape_flyout_open || state.design_mode_active {
+            ButtonTone::AccentOutline
+        } else {
+            ButtonTone::Subtle
+        },
+        10,
+    );
+    if resp8.hovered {
+        hovered_tooltip = Some((r8, "Vector & Shape Tools"));
+    }
+    if resp8.clicked {
+        state.shape_flyout_open = !state.shape_flyout_open;
+    }
+
+    if state.shape_flyout_open {
+        let cols = 2usize;
+        let cell_w = 108.0_f32;
+        let cell_h = 24.0_f32;
+        let pad = 6.0_f32;
+        let rows = crate::tools::ToolId::FIRST_SHIP.len().div_ceil(cols);
+        let pop_w = cols as f32 * cell_w + pad * 2.0 + 4.0;
+        let pop_h = rows as f32 * (cell_h + 3.0) + pad * 2.0;
+        let pop_x = (rail.x - pop_w - 6.0).max(4.0);
+        let pop_y = (r8.y + r8.h - pop_h).clamp(rail.y + 4.0, (rail.y + rail.h - pop_h - 4.0).max(4.0));
+        let pop_r = UiRect::new(pop_x, pop_y, pop_w, pop_h);
+        overlay.push_shadow(pop_r, 8.0, 12.0, theme::hex_alpha(0x000000, 0.55));
+        overlay.push_rounded_rect(pop_r, theme::active_theme().bg_elevated, 8.0, theme::active_theme().border, 1.0);
+        for (idx, &tool_id) in crate::tools::ToolId::FIRST_SHIP.iter().enumerate() {
+            let col = idx % cols;
+            let row = idx / cols;
+            let tr = UiRect::new(
+                pop_x + pad + col as f32 * (cell_w + 4.0),
+                pop_y + pad + row as f32 * (cell_h + 3.0),
+                cell_w,
+                cell_h,
+            );
+            let label = match tool_id.shortcut_key() {
+                Some(k) => format!("{} ({k})", tool_id.label()),
+                None => tool_id.label().to_string(),
+            };
+            let is_active = state.design_mode_active && state.tool_controller.active_tool == tool_id;
+            if anakot_ui::draw_text_button(
+                overlay,
+                text,
+                hits,
+                input,
+                &format!("preview:design_tool:{idx}"),
+                tr,
+                &label,
+                None,
+                if is_active {
+                    ButtonTone::Accent
+                } else {
+                    ButtonTone::Subtle
+                },
+                5.0,
+                60,
+            )
+            .clicked
+            {
+                state.tool_controller.set_tool(tool_id);
+                state.design_mode_active = true;
+                state.shape_flyout_open = false;
+                state.show_toast(format!("{} tool active", tool_id.label()));
+            }
+        }
+    }
 
     // Crisp hover tooltip pill drawn on `overlay` right next to the tool rail
     if let Some((anchor, label)) = hovered_tooltip {
@@ -440,6 +537,71 @@ fn render_tool_rail(
     }
 }
 
+
+fn handle_stage_vector_tools(
+    state: &mut EditorState,
+    stage: UiRect,
+    overlay: &mut UiBatchRenderer,
+    text: &mut TextRenderer,
+    input: &InputState,
+) {
+    let mw = state.manifest.width.max(1) as f32;
+    let mh = state.manifest.height.max(1) as f32;
+    let scale = (stage.w / mw).min(stage.h / mh).max(1e-4);
+    let mods = crate::tools::StageModifiers {
+        shift: input.modifiers.shift,
+        alt: input.modifiers.alt,
+        primary: input.modifiers.primary(),
+    };
+    let to_stage = |pos: [f32; 2]| -> [f64; 2] {
+        [
+            f64::from((pos[0] - stage.x) / scale),
+            f64::from((pos[1] - stage.y) / scale),
+        ]
+    };
+
+    let inside = stage.contains(input.mouse_pos[0], input.mouse_pos[1]);
+    let gesture_active = !matches!(
+        state.tool_controller.gesture,
+        crate::tools::pointer::GestureState::Idle
+    );
+    let phase = if state.shape_flyout_open {
+        None
+    } else if input.double_clicked && inside {
+        Some(crate::tools::PointerPhase::DoubleClick)
+    } else if input.mouse_pressed && inside {
+        Some(crate::tools::PointerPhase::Down)
+    } else if input.mouse_released && gesture_active {
+        Some(crate::tools::PointerPhase::Up)
+    } else if gesture_active || inside {
+        Some(crate::tools::PointerPhase::Move)
+    } else {
+        None
+    };
+
+    if let Some(phase) = phase {
+        let out = state.dispatch_stage_tool_pointer(crate::tools::StagePointerEvent {
+            phase,
+            stage_pos: to_stage(input.mouse_pos),
+            pressure: None,
+            modifiers: mods,
+            button: 0,
+        });
+        if inside || gesture_active {
+            state.cursor_kind = out.cursor.to_editor_cursor();
+        }
+    }
+
+    if state.design_mode_active {
+        crate::tools::render_tool_overlay(
+            &state.tool_controller.overlay,
+            stage,
+            scale,
+            overlay,
+            text,
+        );
+    }
+}
 
 fn render_preview_rail(
     state: &mut EditorState,
@@ -1513,7 +1675,7 @@ pub fn render_preview_stage_overlay(
     }
 
     // Clip-level `TextStripData` glyphs are GPU-composited in ascending track channel order via
-    // `StageCompositor::render_text_layer`. Here we only compute the selection frame for the
+    // `StageCompositor::render_vector_layer_lod`. Here we only compute the selection frame for the
     // selected Text clip (when not actively inline-editing it on canvas).
     let primary_sel_id = state.selected_clip_ids.first().map(String::as_str);
     let mut selected_text_bounds: Option<(UiRect, f64, f64)> = None;

@@ -122,6 +122,13 @@ pub enum LiveBridgeCommand {
     NotifyActivity {
         tool_name: String,
     },
+    /// Execute a registered `anakot_core::commands` command against the live studio scene.
+    ExecuteCommand {
+        id: String,
+        params: Value,
+    },
+    /// Return registered `anakot_core::commands` descriptors from the live studio process.
+    ListCommands,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

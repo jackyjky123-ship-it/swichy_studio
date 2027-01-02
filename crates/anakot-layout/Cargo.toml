@@ -1,0 +1,10 @@
+[package]
+name = "anakot-layout"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Figma-semantics auto-layout, constraints, and layout grid engine (Phase 7 stub)"
+
+[dependencies]
+anakot-core.workspace = true
+anakot-vector.workspace = true

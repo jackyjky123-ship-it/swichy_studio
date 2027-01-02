@@ -7,19 +7,19 @@
 use crate::background::BackgroundPipeline;
 use crate::context::{GpuContext, GpuError, OffscreenTarget};
 use crate::modifiers::ModifierPipeline;
-use crate::paint_raster::{PaintOnionSkinFlags, PaintRasterCache};
-use crate::shape_raster::ShapeRasterCache;
-use crate::text_raster::{compute_text_stage_quad, TextRasterCache};
 use crate::ui_batch::UiRect;
+use crate::vector_raster::freehand_helpers::PaintOnionSkinFlags;
+use crate::vector_raster::{VectorRasterCache, VectorStagePlacement, ViewportRect};
 use crate::COMPOSITOR_WGSL;
 use anakot_core::{
     evaluate_scene, BlendMode, EvaluatedFrame, EvaluatedPrimitiveKind, MotionScene,
-    ResolvedBackground, ResolvedPaintFrame, ResolvedShape, ResolvedText, ShapeMaskKind,
-    TransitionKind, TransitionPlacement, TransitionPreset, VisualModifier, VisualModifierEffect,
+    ResolvedBackground, ShapeMaskKind, TransitionKind, TransitionPlacement, TransitionPreset,
+    VisualModifier, VisualModifierEffect,
 };
 use bytemuck::{Pod, Zeroable};
 use std::collections::HashMap;
 use std::path::Path;
+use std::sync::OnceLock;
 
 /// Active intro or outro transition applied to a stage scene render.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -104,9 +104,8 @@ pub struct StageCompositor {
     fallback_tex: MediaTextureEntry,
     media_textures: HashMap<String, MediaTextureEntry>,
     uploaded_raster_hashes: HashMap<String, u64>,
-    shape_cache: ShapeRasterCache,
-    text_cache: TextRasterCache,
-    paint_cache: PaintRasterCache,
+    vector_cache: VectorRasterCache,
+    font_families: OnceLock<Vec<String>>,
     modifier_pipeline: ModifierPipeline,
     background_pipeline: BackgroundPipeline,
     scratch_target: Option<ScratchSlot>,
@@ -347,9 +346,8 @@ impl StageCompositor {
             fallback_tex,
             media_textures: HashMap::new(),
             uploaded_raster_hashes: HashMap::new(),
-            shape_cache: ShapeRasterCache::new(),
-            text_cache: TextRasterCache::new(),
-            paint_cache: PaintRasterCache::new(),
+            vector_cache: VectorRasterCache::new(),
+            font_families: OnceLock::new(),
             modifier_pipeline,
             background_pipeline,
             scratch_target: None,
@@ -576,164 +574,36 @@ impl StageCompositor {
         self.media_textures.contains_key(key)
     }
 
-    /// Return system font family names discovered by the compositor's [`TextRasterCache`].
+    /// Lazily return system font family names discovered by the compositor's [`anakot_text::TextEngine`].
     pub fn available_font_families(&self) -> &[String] {
-        self.text_cache.available_font_families()
+        self.font_families
+            .get_or_init(|| self.vector_cache.text_engine().available_font_families())
+            .as_slice()
     }
 
-    /// Rasterize (with LRU content-hash cache), upload on change, and composite a
-    /// [`ResolvedShape`] layer onto `target` with full transforms, blend modes,
-    /// transitions, and GPU visual modifiers.
+    /// Borrow the compositor's tiled [`VectorRasterCache`].
+    pub fn vector_cache(&self) -> &VectorRasterCache {
+        &self.vector_cache
+    }
+
+    /// Mutably borrow the compositor's tiled [`VectorRasterCache`].
+    pub fn vector_cache_mut(&mut self) -> &mut VectorRasterCache {
+        &mut self.vector_cache
+    }
+
+    /// Rasterize visible `512×512` tiles of an [`anakot_core::EvaluatedVectorClip`],
+    /// upload only dirty tiles whose pixel hash changed, and composite seamlessly onto
+    /// `target` with full clip transforms, blend modes, transitions, and GPU modifiers.
     #[allow(clippy::too_many_arguments)]
-    pub fn render_shape_layer(
+    pub fn render_vector_layer(
         &mut self,
         ctx: &GpuContext,
         encoder: &mut wgpu::CommandEncoder,
         target: &OffscreenTarget,
         clip_id: &str,
-        resolved: &ResolvedShape,
-        stage_width: u32,
-        stage_height: u32,
-        local_time_sec: f64,
-        offset_xy: [f64; 2],
-        scale_xy: [f64; 2],
-        rotation_deg: f64,
-        opacity: f64,
-        blend_mode: BlendMode,
-        transition: Option<ActiveTransitionPreset>,
-        modifiers: &[VisualModifier],
-    ) {
-        let tex_key = format!("__raster_shape_{clip_id}");
-        let (rw, rh, cache_hash) = {
-            let rast = self.shape_cache.get_or_rasterize(resolved);
-            let h = rast.cache_hash;
-            let need_upload = self.uploaded_raster_hashes.get(&tex_key) != Some(&h);
-            if need_upload {
-                let entry = Self::create_media_texture(
-                    ctx,
-                    &self.tex_layout,
-                    &self.sampler,
-                    rast.width,
-                    rast.height,
-                    &rast.rgba,
-                );
-                self.media_textures.insert(tex_key.clone(), entry);
-                self.uploaded_raster_hashes.insert(tex_key.clone(), h);
-            }
-            (rast.width as f64, rast.height as f64, h)
-        };
-        let _ = cache_hash;
-
-        let sw = stage_width.max(2) as f64;
-        let sh = stage_height.max(2) as f64;
-        let x = (sw - rw) * 0.5 + offset_xy[0];
-        let y = (sh - rh) * 0.5 + offset_xy[1];
-
-        self.render_canvas_texture_layer(
-            ctx,
-            encoder,
-            target,
-            &tex_key,
-            [x, y, rw, rh],
-            stage_width,
-            stage_height,
-            local_time_sec,
-            scale_xy,
-            rotation_deg,
-            opacity,
-            blend_mode,
-            transition,
-            modifiers,
-        );
-    }
-
-    /// Rasterize (with LRU content-hash cache), upload on change, and composite a
-    /// [`ResolvedText`] layer onto `target` in exact ascending channel order with
-    /// full transforms, blend modes, transitions, and GPU visual modifiers.
-    #[allow(clippy::too_many_arguments)]
-    pub fn render_text_layer(
-        &mut self,
-        ctx: &GpuContext,
-        encoder: &mut wgpu::CommandEncoder,
-        target: &OffscreenTarget,
-        clip_id: &str,
-        resolved: &ResolvedText,
-        stage_width: u32,
-        stage_height: u32,
-        local_time_sec: f64,
-        offset_xy: [f64; 2],
-        scale_xy: [f64; 2],
-        rotation_deg: f64,
-        opacity: f64,
-        blend_mode: BlendMode,
-        transition: Option<ActiveTransitionPreset>,
-        modifiers: &[VisualModifier],
-    ) {
-        let tex_key = format!("__raster_text_{clip_id}");
-        let quad = {
-            let Some(rast) =
-                self.text_cache
-                    .get_or_rasterize(resolved, stage_width, stage_height)
-            else {
-                return;
-            };
-            let h = resolved.content_hash
-                ^ ((stage_width as u64) << 32 | stage_height as u64);
-            if self.uploaded_raster_hashes.get(&tex_key) != Some(&h) {
-                let entry = Self::create_media_texture(
-                    ctx,
-                    &self.tex_layout,
-                    &self.sampler,
-                    rast.width,
-                    rast.height,
-                    &rast.rgba,
-                );
-                self.media_textures.insert(tex_key.clone(), entry);
-                self.uploaded_raster_hashes.insert(tex_key.clone(), h);
-            }
-            compute_text_stage_quad(
-                resolved,
-                rast,
-                stage_width.max(2) as f32,
-                stage_height.max(2) as f32,
-                [offset_xy[0] as f32, offset_xy[1] as f32],
-            )
-        };
-
-        self.render_canvas_texture_layer(
-            ctx,
-            encoder,
-            target,
-            &tex_key,
-            [
-                quad[0] as f64,
-                quad[1] as f64,
-                quad[2] as f64,
-                quad[3] as f64,
-            ],
-            stage_width,
-            stage_height,
-            local_time_sec,
-            scale_xy,
-            rotation_deg,
-            opacity,
-            blend_mode,
-            transition,
-            modifiers,
-        );
-    }
-
-    /// Rasterize (with LRU content-hash cache), upload on change, and composite a
-    /// [`ResolvedPaintFrame`] layer onto `target` with optional onion-skinning,
-    /// full clip transforms, blend modes, transitions, and GPU visual modifiers.
-    #[allow(clippy::too_many_arguments)]
-    pub fn render_paint_layer(
-        &mut self,
-        ctx: &GpuContext,
-        encoder: &mut wgpu::CommandEncoder,
-        target: &OffscreenTarget,
-        clip_id: &str,
-        resolved: &ResolvedPaintFrame,
+        clip: &anakot_core::Clip,
+        scene: &anakot_core::SceneStore,
+        evaluated: &anakot_core::EvaluatedVectorClip,
         stage_width: u32,
         stage_height: u32,
         local_time_sec: f64,
@@ -747,55 +617,339 @@ impl StageCompositor {
         onion: PaintOnionSkinFlags,
         project_root: Option<&Path>,
     ) {
-        let has_content = !resolved.drawing.strokes.is_empty()
-            || !resolved.drawing.fills.is_empty()
-            || (onion.show_prev && resolved.prev_onion_drawing.is_some())
-            || (onion.show_next && resolved.next_onion_drawing.is_some());
-        if !has_content {
-            return;
-        }
-
-        let sw = stage_width.max(2);
-        let sh = stage_height.max(2);
-        let tex_key = format!("__raster_paint_{clip_id}");
-
-        let mut key_hash = resolved.params_hash();
-        key_hash ^= resolved.revision.wrapping_mul(0x9e3779b97f4a7c15);
-        key_hash = key_hash.rotate_left(13) ^ ((sw as u64) << 32 | sh as u64);
-        key_hash = key_hash.rotate_left(7) ^ (onion.to_bits() as u64);
-
-        if self.uploaded_raster_hashes.get(&tex_key) != Some(&key_hash) {
-            let rgba = self
-                .paint_cache
-                .render_or_cached(resolved, sw, sh, onion, project_root);
-            let entry = Self::create_media_texture(
-                ctx,
-                &self.tex_layout,
-                &self.sampler,
-                sw,
-                sh,
-                &rgba,
-            );
-            self.media_textures.insert(tex_key.clone(), entry);
-            self.uploaded_raster_hashes.insert(tex_key.clone(), key_hash);
-        }
-
-        self.render_canvas_texture_layer(
+        self.render_vector_layer_with_underlay(
             ctx,
             encoder,
             target,
-            &tex_key,
-            [offset_xy[0], offset_xy[1], sw as f64, sh as f64],
-            sw,
-            sh,
+            clip_id,
+            clip,
+            scene,
+            evaluated,
+            stage_width,
+            stage_height,
             local_time_sec,
+            offset_xy,
             scale_xy,
             rotation_deg,
             opacity,
             blend_mode,
             transition,
             modifiers,
+            onion,
+            project_root,
+            None,
         );
+    }
+
+    /// Companion to [`Self::render_vector_layer`] accepting an optional straight-alpha
+    /// RGBA8 backdrop snapshot `(rgba, width, height)` copied from lower tracks so
+    /// `BackgroundBlur` and `Glass` blur live video/image/background pixels underneath.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_vector_layer_with_underlay(
+        &mut self,
+        ctx: &GpuContext,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &OffscreenTarget,
+        clip_id: &str,
+        clip: &anakot_core::Clip,
+        scene: &anakot_core::SceneStore,
+        evaluated: &anakot_core::EvaluatedVectorClip,
+        stage_width: u32,
+        stage_height: u32,
+        local_time_sec: f64,
+        offset_xy: [f64; 2],
+        scale_xy: [f64; 2],
+        rotation_deg: f64,
+        opacity: f64,
+        blend_mode: BlendMode,
+        transition: Option<ActiveTransitionPreset>,
+        modifiers: &[VisualModifier],
+        onion: PaintOnionSkinFlags,
+        project_root: Option<&Path>,
+        stage_underlay: Option<(&[u8], u32, u32)>,
+    ) {
+        self.render_vector_layer_lod(
+            ctx,
+            encoder,
+            target,
+            clip_id,
+            clip,
+            scene,
+            evaluated,
+            stage_width,
+            stage_height,
+            local_time_sec,
+            offset_xy,
+            scale_xy,
+            rotation_deg,
+            opacity,
+            blend_mode,
+            transition,
+            modifiers,
+            onion,
+            project_root,
+            stage_underlay,
+            1.0,
+        );
+    }
+
+    /// LOD-capable vector layer entry point (`render_scale` in `0.125..=4.0`, e.g.
+    /// `0.25`/`0.5` during interactive drag/animation and `1.0` on settle/export).
+    /// Always keeps tile stage extents in full project stage coordinates.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_vector_layer_lod(
+        &mut self,
+        ctx: &GpuContext,
+        encoder: &mut wgpu::CommandEncoder,
+        target: &OffscreenTarget,
+        clip_id: &str,
+        clip: &anakot_core::Clip,
+        scene: &anakot_core::SceneStore,
+        evaluated: &anakot_core::EvaluatedVectorClip,
+        stage_width: u32,
+        stage_height: u32,
+        local_time_sec: f64,
+        offset_xy: [f64; 2],
+        scale_xy: [f64; 2],
+        rotation_deg: f64,
+        opacity: f64,
+        blend_mode: BlendMode,
+        transition: Option<ActiveTransitionPreset>,
+        modifiers: &[VisualModifier],
+        onion: PaintOnionSkinFlags,
+        project_root: Option<&Path>,
+        stage_underlay: Option<(&[u8], u32, u32)>,
+        render_scale: f64,
+    ) {
+        let safe_op = if opacity.is_finite() {
+            opacity.clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        if safe_op <= 1e-4 {
+            return;
+        }
+        let sw = stage_width.max(2);
+        let sh = stage_height.max(2);
+        let safe_scale = if render_scale.is_finite() {
+            render_scale.clamp(0.125, 4.0)
+        } else {
+            1.0
+        };
+        let placement = VectorStagePlacement::infer_for_clip(clip, scene);
+        let underlay_arg = stage_underlay.map(|(buf, uw, uh)| (buf, uw, uh, offset_xy));
+        let plan = self.vector_cache.render_evaluated_clip_with_underlay(
+            clip,
+            scene,
+            evaluated,
+            sw,
+            sh,
+            ViewportRect::from_size(sw as f64, sh as f64),
+            placement,
+            safe_scale,
+            onion,
+            project_root,
+            underlay_arg,
+        );
+        if plan.tiles.is_empty() {
+            return;
+        }
+
+        let mut tile_keys = Vec::with_capacity(plan.tiles.len());
+        for tile in &plan.tiles {
+            let key = format!("__vec_tile_{clip_id}_{}_{}", tile.tile_x, tile.tile_y);
+            if self.uploaded_raster_hashes.get(&key) != Some(&tile.content_hash) {
+                let entry = Self::create_media_texture(
+                    ctx,
+                    &self.tex_layout,
+                    &self.sampler,
+                    tile.width,
+                    tile.height,
+                    &tile.rgba,
+                );
+                self.media_textures.insert(key.clone(), entry);
+                self.uploaded_raster_hashes.insert(key.clone(), tile.content_hash);
+            }
+            tile_keys.push((key, tile.stage_x, tile.stage_y, tile.stage_width, tile.stage_height));
+        }
+
+        // Single-tile fast path delegates directly to canvas texture compositing.
+        if tile_keys.len() == 1 {
+            let (ref key, tx, ty, tw, th) = tile_keys[0];
+            self.render_canvas_texture_layer(
+                ctx,
+                encoder,
+                target,
+                key,
+                [tx + offset_xy[0], ty + offset_xy[1], tw, th],
+                sw,
+                sh,
+                local_time_sec,
+                scale_xy,
+                rotation_deg,
+                safe_op,
+                blend_mode,
+                transition,
+                modifiers,
+            );
+            return;
+        }
+
+        // Multi-tile seamless path: stitch all visible tiles into one unified scene/scratch
+        // before applying clip-level transform, opacity, blend, transition, or GPU modifiers.
+        use anakot_core::{ColorRgba, LayerKind, MotionLayer};
+        use std::collections::BTreeMap;
+
+        let t = if local_time_sec.is_finite() {
+            local_time_sec.max(0.0)
+        } else {
+            0.0
+        };
+        let layers = tile_keys
+            .into_iter()
+            .enumerate()
+            .map(|(i, (key, tx, ty, tw, th))| MotionLayer {
+                id: format!("__vec_tile_{i}"),
+                name: None,
+                kind: LayerKind::Image,
+                start_time: 0.0,
+                end_time: None,
+                x: tx,
+                y: ty,
+                width: tw,
+                height: th,
+                anchor_x: 0.5,
+                anchor_y: 0.5,
+                scale_x: 1.0,
+                scale_y: 1.0,
+                rotation: 0.0,
+                opacity: 1.0,
+                corner_radius: 0.0,
+                fill: None,
+                stroke: None,
+                gradient: None,
+                text: None,
+                image_path: Some(key),
+                shader: None,
+                blend_mode: BlendMode::Normal,
+                keyframes: BTreeMap::new(),
+            })
+            .collect();
+        let scene_tiles = MotionScene {
+            version: "1.0".to_string(),
+            id: Some("__vec_tiles_layer__".to_string()),
+            name: None,
+            width: sw,
+            height: sh,
+            fps: 30.0,
+            duration: (t + 1.0).max(1.0),
+            background: ColorRgba::TRANSPARENT,
+            layers,
+        };
+
+        let mut combined_mods: Vec<VisualModifier> = modifiers
+            .iter()
+            .filter(|m| m.enabled)
+            .cloned()
+            .collect();
+        let legacy_tr = transition.map(|tr| {
+            let p = if tr.progress.is_finite() {
+                tr.progress.clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+            if 1.0 - p > 0.001 {
+                if let Some(effect) = transition_preset_post_effect(tr.preset, p) {
+                    combined_mods.push(VisualModifier::new("__transition_fx__", effect));
+                }
+            }
+            ActiveTransition {
+                kind: tr.preset.to_legacy_kind(),
+                placement: tr.placement,
+                progress: p,
+            }
+        });
+
+        let has_transform = offset_xy[0].abs() > 1e-4
+            || offset_xy[1].abs() > 1e-4
+            || (scale_xy[0] - 1.0).abs() > 1e-4
+            || (scale_xy[1] - 1.0).abs() > 1e-4
+            || rotation_deg.abs() > 1e-4;
+        if !has_transform
+            && (safe_op - 1.0).abs() <= 1e-4
+            && combined_mods.is_empty()
+            && legacy_tr.is_none()
+            && matches!(blend_mode, BlendMode::Normal | BlendMode::AlphaOver)
+        {
+            let frame = evaluate_scene(&scene_tiles, t);
+            self.render_evaluated_frame_in_viewport_with_blend(
+                ctx,
+                encoder,
+                &target.view,
+                &frame,
+                None,
+                None,
+                false,
+                BlendMode::Normal,
+            );
+            return;
+        }
+
+        let tw = target.width.max(1);
+        let th = target.height.max(1);
+        self.ensure_scratch_targets(ctx, tw, th);
+        let scratch = self.scratch_target.take().unwrap();
+        let mod_out = self.mod_out_target.take().unwrap();
+
+        let frame = evaluate_scene(&scene_tiles, t);
+        self.render_evaluated_frame_in_viewport_with_blend(
+            ctx,
+            encoder,
+            &scratch.target.view,
+            &frame,
+            None,
+            None,
+            true,
+            BlendMode::Normal,
+        );
+
+        let src_bg = if combined_mods.is_empty() {
+            &scratch.tex_bind_group
+        } else {
+            self.modifier_pipeline.apply(
+                ctx,
+                encoder,
+                &scratch.target.view,
+                &mod_out.target.view,
+                tw,
+                th,
+                &combined_mods,
+                t as f32,
+            );
+            &mod_out.tex_bind_group
+        };
+
+        let scaled_offset = [
+            (offset_xy[0] * (tw as f64 / sw as f64)) as f32,
+            (offset_xy[1] * (th as f64 / sh as f64)) as f32,
+        ];
+        self.composite_scratch_quad(
+            ctx,
+            encoder,
+            src_bg,
+            &target.view,
+            tw as f32,
+            th as f32,
+            scaled_offset,
+            [scale_xy[0] as f32, scale_xy[1] as f32],
+            (rotation_deg.to_radians()) as f32,
+            safe_op as f32,
+            legacy_tr,
+            blend_mode,
+        );
+
+        self.scratch_target = Some(scratch);
+        self.mod_out_target = Some(mod_out);
     }
 
     /// Render an uploaded media frame texture (decoded video frame or static image)

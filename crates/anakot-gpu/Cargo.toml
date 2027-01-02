@@ -10,8 +10,12 @@ anakot-slang-build.workspace = true
 
 [dependencies]
 anakot-core.workspace = true
+anakot-layout.workspace = true
+anakot-text.workspace = true
+anakot-vector.workspace = true
 bytemuck.workspace = true
 cosmic-text.workspace = true
+image.workspace = true
 png.workspace = true
 pollster.workspace = true
 thiserror.workspace = true

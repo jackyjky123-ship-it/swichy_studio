@@ -431,6 +431,14 @@ pub enum CursorKind {
     Default,
     ColResize,
     RowResize,
+    NwseResize,
+    NeswResize,
+    Move,
+    Grab,
+    Grabbing,
+    Crosshair,
+    Text,
+    Eyedropper,
 }
 
 /// Top-level application screen mode.
@@ -744,6 +752,14 @@ pub struct EditorState {
     pub mcp_last_tool: Option<String>,
     pub mcp_call_count: u64,
     pub mcp_last_activity_at: Option<std::time::Instant>,
+
+    // Phase 8 vector commands, interactive stage tools, and design panels
+    pub command_runner: crate::commands::EditorCommandRunner,
+    pub tool_controller: crate::tools::ToolController,
+    pub scene_selection: anakot_core::SceneSelection,
+    pub design_panel: crate::ui_design::DesignPanelState,
+    pub shape_flyout_open: bool,
+    pub design_mode_active: bool,
 }
 
 impl EditorState {
@@ -2722,6 +2738,12 @@ impl EditorState {
             missing_media_scroll_y: 0.0,
             missing_media_scrollbar_dragging: false,
             missing_media_scrollbar_grab_y: 0.0,
+            command_runner: crate::commands::EditorCommandRunner::new(),
+            tool_controller: crate::tools::ToolController::default(),
+            scene_selection: anakot_core::SceneSelection::default(),
+            design_panel: crate::ui_design::DesignPanelState::default(),
+            shape_flyout_open: false,
+            design_mode_active: false,
             mcp_bridge,
             mcp_client_reports: Vec::new(),
             mcp_status_message: None,
@@ -3566,7 +3588,120 @@ impl EditorState {
                 self.mcp_last_activity_at = Some(std::time::Instant::now());
                 BridgeResponse::ok(json!({ "ok": true }))
             }
+            LiveBridgeCommand::ListCommands => {
+                let items: Vec<serde_json::Value> = anakot_core::list_commands()
+                    .iter()
+                    .map(|spec| {
+                        json!({
+                            "id": spec.id,
+                            "category": spec.category,
+                            "summary": spec.summary,
+                        })
+                    })
+                    .collect();
+                BridgeResponse::ok(json!({ "count": items.len(), "commands": items }))
+            }
+            LiveBridgeCommand::ExecuteCommand { id, params } => {
+                if !self.is_active_project_trusted() {
+                    return BridgeResponse::err(UNTRUSTED_MCP_ERR);
+                }
+                match self.execute_command(&id, params) {
+                    Ok(outcome) => BridgeResponse::ok(json!({ "outcome": outcome })),
+                    Err(e) => BridgeResponse::err(e.to_string()),
+                }
+            }
         }
+    }
+
+    /// Execute a registered `anakot-core` command via `self.command_runner` with 1 undo entry.
+    pub fn execute_command(
+        &mut self,
+        id: &str,
+        params: serde_json::Value,
+    ) -> Result<anakot_core::CommandOutcome, anakot_core::CommandError> {
+        let mut runner = std::mem::take(&mut self.command_runner);
+        let mut sel = std::mem::take(&mut self.scene_selection);
+        let res = runner.execute(self, &mut sel, id, params);
+        self.scene_selection = sel;
+        self.command_runner = runner;
+        res
+    }
+
+    /// Handle an action emitted by any of the 6 `ui_design` inspector panels.
+    pub fn apply_design_action(&mut self, action: crate::ui_design::DesignPanelAction) {
+        use crate::tools::ToolId;
+        use crate::ui_design::{DesignPanelAction, DesignToolHint};
+        match action {
+            DesignPanelAction::None => {}
+            DesignPanelAction::Command { id, params } => {
+                if let Err(err) = self.execute_command(&id, params) {
+                    self.show_toast(format!("Command error: {err}"));
+                }
+            }
+            DesignPanelAction::SetTool(hint) => {
+                let tool = match hint {
+                    DesignToolHint::Move => ToolId::Move,
+                    DesignToolHint::Pen => ToolId::Pen,
+                    DesignToolHint::Text => ToolId::Text,
+                    DesignToolHint::Eyedropper => ToolId::Eyedropper,
+                };
+                self.tool_controller.set_tool(tool);
+                self.design_mode_active = true;
+            }
+            DesignPanelAction::PickEyedropper {
+                node_id,
+                target,
+                index,
+            } => {
+                self.scene_selection = anakot_core::SceneSelection::single(node_id);
+                self.tool_controller.eyedropper_target = Some((target.as_str(), index));
+                self.tool_controller.set_tool(ToolId::Eyedropper);
+                self.design_mode_active = true;
+                self.show_toast("Eyedropper — click stage to sample color");
+            }
+            DesignPanelAction::OpenFontSearch { node_id } => {
+                self.scene_selection = anakot_core::SceneSelection::single(node_id);
+                self.design_panel.font_search_open = true;
+            }
+            DesignPanelAction::PickImageAsset {
+                node_id,
+                target: _,
+                index: _,
+            } => {
+                self.scene_selection = anakot_core::SceneSelection::single(node_id);
+                self.show_toast("Choose an image asset from Media Bin");
+            }
+        }
+    }
+
+    /// Dispatch a stage pointer event through `self.tool_controller` & `self.command_runner`
+    /// without cloning `manifest` or `history`.
+    pub fn dispatch_stage_tool_pointer(
+        &mut self,
+        event: crate::tools::StagePointerEvent,
+    ) -> crate::tools::ToolEventOutcome {
+        let snap_ctx = crate::tools::SnapContext {
+            stage_width: f64::from(self.manifest.width.max(1)),
+            stage_height: f64::from(self.manifest.height.max(1)),
+            snap_pixel_grid: self.magnet_snap,
+            show_thirds: self.show_guides,
+            show_safe_area: self.show_guides,
+            ..crate::tools::SnapContext::default()
+        };
+        let outcome = self.tool_controller.handle_pointer_event(
+            event,
+            &mut self.command_runner,
+            &mut self.manifest,
+            &mut self.history,
+            &mut self.scene_selection,
+            &snap_ctx,
+        );
+        if outcome.committed_undo {
+            self.sync_inspector_fields();
+            self.persist_if_disk();
+            self.sync_mcp_session();
+        }
+        outcome
     }
 
     pub fn persist_if_disk(&mut self) {

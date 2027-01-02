@@ -289,9 +289,139 @@ pub fn render_inspector(
 
     let mut revealed_card_range: Option<(f32, f32)> = None;
     let has_selected_clip = selected_clip.is_some();
+    let mut deferred_design_actions: Vec<crate::ui_design::DesignPanelAction> = Vec::new();
+    let design_node_opt: Option<anakot_core::VectorNode> = if state.design_mode_active {
+        let sel_node = state
+            .scene_selection
+            .node_ids
+            .first()
+            .and_then(|id| state.manifest.scene.get(*id))
+            .cloned();
+        sel_node.or_else(|| {
+            selected_clip
+                .as_ref()
+                .and_then(|c| c.vector)
+                .and_then(|id| state.manifest.scene.get(id))
+                .cloned()
+        })
+    } else {
+        None
+    };
 
     ui.push_clip(scroll_view);
-    let end_y = if let Some(clip) = selected_clip {
+    let end_y = if let Some(design_node) = design_node_opt {
+        let mut dy = start_y;
+        let sel_ids = state.scene_selection.node_ids.clone();
+        let (ny, act) = crate::ui_design::shape_panel::render_shape_panel(
+            &design_node,
+            &sel_ids,
+            &mut state.design_panel,
+            inner_x,
+            dy,
+            content_w,
+            scroll_view,
+            ui,
+            text,
+            hits,
+            body_input,
+        );
+        dy = ny;
+        if !act.is_none() {
+            deferred_design_actions.push(act);
+        }
+        let (ny, act) = crate::ui_design::paint_panel::render_paint_panel(
+            &design_node,
+            &mut state.design_panel,
+            inner_x,
+            dy,
+            content_w,
+            scroll_view,
+            ui,
+            text,
+            hits,
+            body_input,
+        );
+        dy = ny;
+        if !act.is_none() {
+            deferred_design_actions.push(act);
+        }
+        let (ny, act) = crate::ui_design::stroke_panel::render_stroke_panel(
+            &design_node,
+            &mut state.design_panel,
+            inner_x,
+            dy,
+            content_w,
+            scroll_view,
+            ui,
+            text,
+            hits,
+            body_input,
+        );
+        dy = ny;
+        if !act.is_none() {
+            deferred_design_actions.push(act);
+        }
+        if let anakot_core::NodeKind::Text { data } = &design_node.kind {
+            let summaries = state.command_runner.text_engine().font_family_summaries();
+            let axes = state
+                .command_runner
+                .text_engine()
+                .variable_axes_for_family(&data.base_style.font_family);
+            let (ny, act) = crate::ui_design::typography_panel::render_typography_panel(
+                &design_node,
+                None,
+                &summaries,
+                &axes,
+                &mut state.design_panel,
+                inner_x,
+                dy,
+                content_w,
+                scroll_view,
+                ui,
+                text,
+                hits,
+                body_input,
+            );
+            dy = ny;
+            if !act.is_none() {
+                deferred_design_actions.push(act);
+            }
+        }
+        let (ny, act) = crate::ui_design::effects_panel::render_effects_panel(
+            &design_node,
+            &mut state.design_panel,
+            inner_x,
+            dy,
+            content_w,
+            scroll_view,
+            ui,
+            text,
+            hits,
+            body_input,
+        );
+        dy = ny;
+        if !act.is_none() {
+            deferred_design_actions.push(act);
+        }
+        let (ny, act) = crate::ui_design::layout_panel::render_layout_panel(
+            &design_node,
+            &sel_ids,
+            &mut state.design_panel,
+            inner_x,
+            dy,
+            content_w,
+            scroll_view,
+            ui,
+            text,
+            hits,
+            body_input,
+        );
+        dy = ny;
+        if !act.is_none() {
+            deferred_design_actions.push(act);
+        }
+        dy
+    } else if let Some(clip) = selected_clip {
         if is_contextual_props {
             ui_properties::render_properties_body(
                 state,
@@ -390,6 +520,10 @@ pub fn render_inspector(
         }
     };
     ui.pop_clip();
+
+    for action in deferred_design_actions {
+        state.apply_design_action(action);
+    }
 
     if !pointer_in_scroll {
         input.focused_field = masked_scroll_input.focused_field;
