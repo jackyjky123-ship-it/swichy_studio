@@ -1,0 +1,182 @@
+{
+  "version": "2.0.0",
+  "id": "fixture-legacy-v2-paint",
+  "name": "Legacy v2 Paint Fixture",
+  "rootDir": "/tmp/fixtures/legacy_v2_paint",
+  "width": 1920,
+  "height": 1080,
+  "fps": 24.0,
+  "tracks": [
+    {
+      "id": "track-v1",
+      "kind": "video",
+      "name": "Paint Layer",
+      "muted": false,
+      "hidden": false,
+      "locked": false,
+      "order": 0,
+      "channel": 1
+    }
+  ],
+  "clips": [
+    {
+      "id": "paint-cel-1",
+      "trackId": "track-v1",
+      "kind": "video",
+      "name": "Hand-Drawn Cel",
+      "timelineStart": 0.0,
+      "duration": 4.0,
+      "stripType": "paint",
+      "paint": {
+        "drawing": {
+          "strokes": [
+            {
+              "id": "base-s1",
+              "widthScale": 1.0,
+              "colorIndex": 0,
+              "points": [
+                { "x": 120.0, "y": 240.0, "pressure": 0.35 },
+                { "x": 280.0, "y": 200.0, "pressure": 0.75 },
+                { "x": 460.0, "y": 260.0, "pressure": 0.55 }
+              ]
+            }
+          ],
+          "fills": []
+        },
+        "drawingKeyframes": [
+          {
+            "id": "pkf-1",
+            "time": 0.5,
+            "interpolation": "jump",
+            "drawing": {
+              "strokes": [
+                {
+                  "id": "cel1-s1",
+                  "widthScale": 1.1,
+                  "colorIndex": 0,
+                  "points": [
+                    { "x": 80.0, "y": 140.0, "pressure": 0.3 },
+                    { "x": 220.0, "y": 110.0, "pressure": 0.85 },
+                    { "x": 380.0, "y": 150.0, "pressure": 0.45 }
+                  ]
+                }
+              ],
+              "fills": []
+            }
+          },
+          {
+            "id": "pkf-2",
+            "time": 1.5,
+            "interpolation": "jump",
+            "drawing": {
+              "strokes": [
+                {
+                  "id": "cel2-s1",
+                  "widthScale": 1.25,
+                  "colorIndex": 1,
+                  "points": [
+                    { "x": 80.0, "y": 250.0, "pressure": 0.25 },
+                    { "x": 200.0, "y": 200.0, "pressure": 0.95 },
+                    { "x": 340.0, "y": 270.0, "pressure": 0.6 },
+                    { "x": 450.0, "y": 230.0, "pressure": 0.35 }
+                  ]
+                }
+              ],
+              "fills": [
+                {
+                  "id": "cel2-f1",
+                  "seed": [140.0, 200.0],
+                  "colorIndex": 2,
+                  "loops": [
+                    [
+                      [100.0, 100.0],
+                      [320.0, 100.0],
+                      [320.0, 320.0],
+                      [100.0, 320.0]
+                    ],
+                    [
+                      [170.0, 170.0],
+                      [250.0, 170.0],
+                      [250.0, 250.0],
+                      [170.0, 250.0]
+                    ]
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "pkf-3",
+            "time": 2.5,
+            "interpolation": "jump",
+            "drawing": {
+              "strokes": [
+                {
+                  "id": "cel3-s1",
+                  "widthScale": 0.9,
+                  "colorIndex": 0,
+                  "points": [
+                    { "x": 100.0, "y": 360.0, "pressure": 0.4 },
+                    { "x": 260.0, "y": 330.0, "pressure": 0.8 },
+                    { "x": 420.0, "y": 370.0, "pressure": 0.5 }
+                  ]
+                }
+              ],
+              "fills": []
+            }
+          }
+        ],
+        "palette": [
+          { "color": [0.95, 0.34, 0.34, 1.0] },
+          { "color": [0.96, 0.96, 0.98, 1.0] },
+          {
+            "color": [0.21, 0.52, 0.89, 1.0],
+            "texture": {
+              "assetPath": "assets/textures/paper_grain.png",
+              "repeatScale": 1.5,
+              "rotationDegrees": 15.0
+            }
+          }
+        ],
+        "strokeOptions": {
+          "width": 18.0,
+          "thinning": 0.6,
+          "smoothing": 0.5,
+          "streamline": 0.45,
+          "simplificationTolerance": 0.5,
+          "maxSubdivisionSpacing": 12.0,
+          "startCap": true,
+          "endCap": true,
+          "taperMode": "distance",
+          "taperDistance": 32.0
+        },
+        "fillOptions": {
+          "closureTolerance": 32.0
+        },
+        "strokeTransform": {
+          "x": 24.0,
+          "y": -12.0,
+          "scaleX": 1.15,
+          "scaleY": 1.05,
+          "rotationDegrees": 8.0
+        },
+        "revision": 7
+      },
+      "keyframes": {
+        "paint.stroke.width": [
+          { "id": "pw-0", "time": 0.0, "value": 12.0, "easing": "linear" },
+          { "id": "pw-1", "time": 2.0, "value": 28.0, "easing": "linear" }
+        ]
+      },
+      "colorKeyframes": {
+        "paint.palette.0.color": [
+          { "id": "pp-0", "time": 0.0, "value": [0.95, 0.34, 0.34, 1.0], "easing": "linear" },
+          { "id": "pp-1", "time": 2.0, "value": [0.45, 0.78, 0.93, 1.0], "easing": "linear" }
+        ]
+      }
+    }
+  ],
+  "templates": [],
+  "createdAt": "2027-01-01T00:00:00Z",
+  "updatedAt": "2027-01-01T00:00:00Z"
+}

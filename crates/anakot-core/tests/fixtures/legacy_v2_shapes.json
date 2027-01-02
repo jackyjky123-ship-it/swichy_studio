@@ -1,0 +1,283 @@
+{
+  "version": "2.0.0",
+  "id": "fixture-legacy-v2-shapes",
+  "name": "Legacy v2 Shapes Fixture",
+  "rootDir": "/tmp/fixtures/legacy_v2_shapes",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30.0,
+  "tracks": [
+    {
+      "id": "track-v1",
+      "kind": "video",
+      "name": "V1",
+      "muted": false,
+      "hidden": false,
+      "locked": false,
+      "order": 1,
+      "channel": 1
+    },
+    {
+      "id": "track-v2",
+      "kind": "video",
+      "name": "V2",
+      "muted": false,
+      "hidden": false,
+      "locked": false,
+      "order": 0,
+      "channel": 2
+    }
+  ],
+  "clips": [
+    {
+      "id": "shp-rect-continuous",
+      "trackId": "track-v1",
+      "kind": "video",
+      "name": "Rect Continuous",
+      "timelineStart": 0.0,
+      "duration": 4.0,
+      "stripType": "shape",
+      "transform": { "x": -400.0, "y": -200.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0 },
+      "shape": {
+        "kind": "rect",
+        "width": 260.0,
+        "height": 160.0,
+        "cornerRadius": 24.0,
+        "roundingStrategy": "continuous",
+        "fill": "#3584e4",
+        "stroke": { "color": "#ffffff", "width": 4.0 },
+        "shadow": {
+          "color": "#000000a6",
+          "distance": 14.0,
+          "directionDegrees": 45.0,
+          "width": 2.0,
+          "blur": 12.0
+        }
+      },
+      "keyframes": {
+        "shape.width": [
+          { "id": "kf-w0", "time": 0.0, "value": 200.0, "easing": "linear" },
+          { "id": "kf-w1", "time": 2.0, "value": 360.0, "easing": "easeInOut" }
+        ],
+        "shape.cornerRadius": [
+          { "id": "kf-cr0", "time": 0.0, "value": 12.0, "easing": "linear" },
+          { "id": "kf-cr1", "time": 2.0, "value": 48.0, "easing": "linear" }
+        ],
+        "transform.x": [
+          { "id": "kf-tx0", "time": 0.0, "value": -400.0, "easing": "linear" },
+          { "id": "kf-tx1", "time": 2.0, "value": -200.0, "easing": "easeOut" }
+        ]
+      },
+      "colorKeyframes": {
+        "shape.fill": [
+          { "id": "ckf-f0", "time": 0.0, "value": [0.2078, 0.5176, 0.8941, 1.0], "easing": "linear" },
+          { "id": "ckf-f1", "time": 2.0, "value": [0.9529, 0.3412, 0.3412, 1.0], "easing": "linear" }
+        ]
+      }
+    },
+    {
+      "id": "shp-rect-circular-stroke-only",
+      "trackId": "track-v1",
+      "kind": "video",
+      "name": "Rect Circular No Fill",
+      "timelineStart": 0.0,
+      "duration": 4.0,
+      "stripType": "shape",
+      "transform": { "x": 0.0, "y": -200.0, "scale": 1.0, "rotation": 15.0, "opacity": 0.9 },
+      "shape": {
+        "kind": "rect",
+        "width": 200.0,
+        "height": 140.0,
+        "cornerRadius": 28.0,
+        "roundingStrategy": "circular",
+        "fill": null,
+        "stroke": { "color": "#cba6f7", "width": 6.0 }
+      }
+    },
+    {
+      "id": "shp-rect-chamfer",
+      "trackId": "track-v1",
+      "kind": "video",
+      "name": "Rect Chamfer",
+      "timelineStart": 0.0,
+      "duration": 4.0,
+      "stripType": "shape",
+      "transform": { "x": 400.0, "y": -200.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0 },
+      "shape": {
+        "kind": "rect",
+        "width": 180.0,
+        "height": 180.0,
+        "cornerRadius": 30.0,
+        "roundingStrategy": "chamfer",
+        "fill": "#fab387"
+      }
+    },
+    {
+      "id": "shp-ellipse-ring-arc",
+      "trackId": "track-v2",
+      "kind": "video",
+      "name": "Ellipse Ring Arc",
+      "timelineStart": 0.0,
+      "duration": 4.0,
+      "stripType": "shape",
+      "shape": {
+        "kind": "ellipse",
+        "width": 240.0,
+        "height": 240.0,
+        "fill": "#a6e3a1",
+        "ellipseInnerRadiusPercent": 50.0,
+        "ellipseCompletionDegrees": 240.0
+      }
+    },
+    {
+      "id": "shp-triangle",
+      "trackId": "track-v2",
+      "kind": "video",
+      "name": "Triangle",
+      "timelineStart": 0.0,
+      "duration": 4.0,
+      "stripType": "shape",
+      "shape": {
+        "kind": "triangle",
+        "width": 200.0,
+        "height": 180.0,
+        "cornerRadius": 10.0,
+        "fill": "#89b4fa"
+      }
+    },
+    {
+      "id": "shp-star",
+      "trackId": "track-v2",
+      "kind": "video",
+      "name": "Star 7pt",
+      "timelineStart": 0.0,
+      "duration": 4.0,
+      "stripType": "shape",
+      "shape": {
+        "kind": "star",
+        "width": 220.0,
+        "height": 220.0,
+        "cornerRadius": 6.0,
+        "fill": "#f9e2af",
+        "starPoints": 7,
+        "starInnerRadiusPercent": 38.0
+      }
+    },
+    {
+      "id": "shp-arrow",
+      "trackId": "track-v2",
+      "kind": "video",
+      "name": "Arrow Custom",
+      "timelineStart": 0.0,
+      "duration": 4.0,
+      "stripType": "shape",
+      "shape": {
+        "kind": "arrow",
+        "width": 280.0,
+        "height": 140.0,
+        "fill": "#94e2d5",
+        "arrowShaftWidthPercent": 34.0,
+        "arrowHeadLengthPercent": 46.0
+      }
+    },
+    {
+      "id": "shp-diamond",
+      "trackId": "track-v2",
+      "kind": "video",
+      "name": "Diamond",
+      "timelineStart": 0.0,
+      "duration": 4.0,
+      "stripType": "shape",
+      "shape": {
+        "kind": "diamond",
+        "width": 160.0,
+        "height": 220.0,
+        "cornerRadius": 12.0,
+        "fill": "#f38ba8"
+      }
+    },
+    {
+      "id": "shp-pentagon",
+      "trackId": "track-v2",
+      "kind": "video",
+      "name": "Pentagon",
+      "timelineStart": 0.0,
+      "duration": 4.0,
+      "stripType": "shape",
+      "shape": {
+        "kind": "pentagon",
+        "width": 190.0,
+        "height": 190.0,
+        "cornerRadius": 8.0,
+        "fill": "#74c7ec"
+      }
+    },
+    {
+      "id": "shp-hexagon",
+      "trackId": "track-v2",
+      "kind": "video",
+      "name": "Hexagon",
+      "timelineStart": 0.0,
+      "duration": 4.0,
+      "stripType": "shape",
+      "shape": {
+        "kind": "hexagon",
+        "width": 200.0,
+        "height": 200.0,
+        "cornerRadius": 8.0,
+        "fill": "#b4befe"
+      }
+    },
+    {
+      "id": "shp-heart",
+      "trackId": "track-v2",
+      "kind": "video",
+      "name": "Heart",
+      "timelineStart": 0.0,
+      "duration": 4.0,
+      "stripType": "shape",
+      "shape": {
+        "kind": "heart",
+        "width": 200.0,
+        "height": 190.0,
+        "fill": "#f38ba8"
+      }
+    },
+    {
+      "id": "shp-octagon",
+      "trackId": "track-v2",
+      "kind": "video",
+      "name": "Octagon",
+      "timelineStart": 0.0,
+      "duration": 4.0,
+      "stripType": "shape",
+      "shape": {
+        "kind": "octagon",
+        "width": 190.0,
+        "height": 190.0,
+        "cornerRadius": 6.0,
+        "fill": "#eba0ac"
+      }
+    },
+    {
+      "id": "shp-cross",
+      "trackId": "track-v2",
+      "kind": "video",
+      "name": "Cross",
+      "timelineStart": 0.0,
+      "duration": 4.0,
+      "stripType": "shape",
+      "shape": {
+        "kind": "cross",
+        "width": 180.0,
+        "height": 180.0,
+        "cornerRadius": 6.0,
+        "fill": "#f5c2e7",
+        "crossArmThicknessPercent": 28.0
+      }
+    }
+  ],
+  "templates": [],
+  "createdAt": "2027-01-01T00:00:00Z",
+  "updatedAt": "2027-01-01T00:00:00Z"
+}

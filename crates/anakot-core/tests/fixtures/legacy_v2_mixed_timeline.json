@@ -1,0 +1,176 @@
+{
+  "version": "2.0.0",
+  "id": "fixture-legacy-v2-mixed-timeline",
+  "name": "Legacy v2 Mixed Timeline Fixture",
+  "rootDir": "/tmp/fixtures/legacy_v2_mixed_timeline",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30.0,
+  "tracks": [
+    { "id": "track-v3", "kind": "video", "name": "V3 Overlay", "order": 0, "channel": 4 },
+    { "id": "track-v2", "kind": "video", "name": "V2 Graphics", "order": 1, "channel": 3 },
+    { "id": "track-v1", "kind": "video", "name": "V1 Base", "order": 2, "channel": 2 },
+    { "id": "track-c1", "kind": "caption", "name": "C1 Captions", "order": 3, "channel": 5 },
+    { "id": "track-a1", "kind": "audio", "name": "A1 Voice", "order": 4, "channel": 1 }
+  ],
+  "clips": [
+    {
+      "id": "bg-1",
+      "trackId": "track-v1",
+      "kind": "video",
+      "name": "Backdrop",
+      "timelineStart": 0.0,
+      "duration": 10.0,
+      "stripType": "background",
+      "background": {
+        "generator": {
+          "type": "solid_color",
+          "color": [0.067, 0.067, 0.106, 1.0]
+        }
+      }
+    },
+    {
+      "id": "mov-1",
+      "trackId": "track-v1",
+      "kind": "video",
+      "name": "Intro Shot",
+      "timelineStart": 0.0,
+      "duration": 5.0,
+      "sourcePath": "assets/video/intro.mp4",
+      "stripType": "movie",
+      "transitions": {
+        "intro": "fade",
+        "introDuration": 0.5,
+        "introEasing": "easeOut",
+        "outro": "dissolve",
+        "outroDuration": 0.5,
+        "outroEasing": "easeIn",
+        "linked": true
+      },
+      "visualModifiers": [
+        {
+          "id": "vm-cc",
+          "enabled": true,
+          "effect": {
+            "type": "color_correction",
+            "exposure": 0.25,
+            "brightness": 0.05,
+            "contrast": 1.1,
+            "saturation": 1.08,
+            "temperature": 0.0,
+            "tint": 0.0,
+            "hue": 0.0
+          }
+        },
+        {
+          "id": "vm-vig",
+          "enabled": true,
+          "effect": {
+            "type": "vignette",
+            "intensity": 0.35,
+            "softness": 0.5,
+            "roundness": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "id": "img-1",
+      "trackId": "track-v1",
+      "kind": "video",
+      "name": "Still Card",
+      "timelineStart": 5.0,
+      "duration": 5.0,
+      "sourcePath": "assets/refs/still.png",
+      "stripType": "image"
+    },
+    {
+      "id": "shp-badge",
+      "trackId": "track-v2",
+      "kind": "video",
+      "name": "Lower Third Badge",
+      "timelineStart": 1.0,
+      "duration": 6.0,
+      "stripType": "shape",
+      "transform": { "x": -480.0, "y": 320.0, "scale": 1.0, "rotation": 0.0, "opacity": 0.95 },
+      "shape": {
+        "kind": "rect",
+        "width": 520.0,
+        "height": 96.0,
+        "cornerRadius": 16.0,
+        "roundingStrategy": "continuous",
+        "fill": "#1e293be6",
+        "stroke": { "color": "#3584e4", "width": 2.0 }
+      }
+    },
+    {
+      "id": "pnt-doodle",
+      "trackId": "track-v3",
+      "kind": "video",
+      "name": "Callout Arrow",
+      "timelineStart": 2.0,
+      "duration": 4.0,
+      "stripType": "paint",
+      "paint": {
+        "drawing": {
+          "strokes": [
+            {
+              "id": "d-1",
+              "widthScale": 1.0,
+              "colorIndex": 0,
+              "points": [
+                { "x": 640.0, "y": 400.0, "pressure": 0.5 },
+                { "x": 820.0, "y": 320.0, "pressure": 0.7 }
+              ]
+            }
+          ],
+          "fills": []
+        },
+        "palette": [
+          { "color": [0.98, 0.70, 0.53, 1.0] },
+          { "color": [1.0, 1.0, 1.0, 1.0] }
+        ]
+      }
+    },
+    {
+      "id": "cap-1",
+      "trackId": "track-c1",
+      "kind": "caption",
+      "name": "Narration Subtitle",
+      "timelineStart": 0.5,
+      "duration": 4.5,
+      "stripType": "text",
+      "text": {
+        "text": "Welcome to Anakot Studio",
+        "size": 42.0,
+        "color": "#ffffff",
+        "align": "center",
+        "valign": "bottom",
+        "fontFamily": "DejaVu Sans",
+        "boxEnabled": true,
+        "boxColor": "#000000b0",
+        "boxMargin": 12.0
+      }
+    },
+    {
+      "id": "aud-1",
+      "trackId": "track-a1",
+      "kind": "audio",
+      "name": "Voiceover",
+      "timelineStart": 0.0,
+      "duration": 9.5,
+      "sourcePath": "assets/audio/voice.wav",
+      "stripType": "sound",
+      "volume": 0.9
+    }
+  ],
+  "templates": [],
+  "markers": [
+    { "id": "m-end", "name": "Outro", "time": 8.0, "color": "#f38ba8" },
+    { "id": "m-start", "name": "Hook", "time": 1.0, "color": "#a6e3a1" }
+  ],
+  "previewRange": { "enabled": true, "start": 0.5, "end": 8.5 },
+  "colorManagement": { "viewTransform": "standard", "exposure": 0.0, "gamma": 1.0 },
+  "createdAt": "2027-01-01T00:00:00Z",
+  "updatedAt": "2027-01-01T00:00:00Z"
+}

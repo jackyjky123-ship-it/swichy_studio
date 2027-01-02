@@ -1,0 +1,127 @@
+{
+  "version": "2.0.0",
+  "id": "fixture-legacy-v2-text",
+  "name": "Legacy v2 Text Fixture",
+  "rootDir": "/tmp/fixtures/legacy_v2_text",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30.0,
+  "defaultFontFamily": "DejaVu Sans",
+  "tracks": [
+    {
+      "id": "track-v1",
+      "kind": "video",
+      "name": "V1",
+      "muted": false,
+      "hidden": false,
+      "locked": false,
+      "order": 1,
+      "channel": 1
+    },
+    {
+      "id": "track-c1",
+      "kind": "caption",
+      "name": "Captions",
+      "muted": false,
+      "hidden": false,
+      "locked": false,
+      "order": 0,
+      "channel": 2
+    }
+  ],
+  "clips": [
+    {
+      "id": "txt-horizontal-styled",
+      "trackId": "track-v1",
+      "kind": "video",
+      "name": "Styled Title",
+      "timelineStart": 0.0,
+      "duration": 5.0,
+      "stripType": "text",
+      "transform": { "x": 0.0, "y": -120.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0 },
+      "text": {
+        "text": "ANAKOT STUDIO\nVector Baseline",
+        "size": 56.0,
+        "color": "#f0f0f5",
+        "align": "center",
+        "valign": "middle",
+        "wrapWidth": 900.0,
+        "outline": { "width": 3.0, "color": "#ff3366" },
+        "shadow": { "dx": 5.0, "dy": 5.0, "blur": 8.0, "color": "#000000cc" },
+        "fontFamilies": ["DejaVu Sans", "Liberation Sans", "Sans-Serif"],
+        "fontStyle": "normal",
+        "fontWeight": 700,
+        "tracking": 1.5,
+        "lineHeight": 1.25,
+        "direction": "horizontal",
+        "boxEnabled": true,
+        "boxColor": "#1e293bd9",
+        "boxMargin": 18.0,
+        "backgroundRoundness": 12.0,
+        "shadowDistance": 10.0,
+        "shadowDirectionDegrees": 45.0,
+        "shadowWidth": 1.5
+      }
+    },
+    {
+      "id": "txt-vertical",
+      "trackId": "track-v1",
+      "kind": "video",
+      "name": "Vertical Banner",
+      "timelineStart": 0.0,
+      "duration": 5.0,
+      "stripType": "text",
+      "transform": { "x": 640.0, "y": 0.0, "scale": 1.0, "rotation": 0.0, "opacity": 1.0 },
+      "text": {
+        "text": "ANAKOT",
+        "size": 44.0,
+        "color": "#cba6f7",
+        "align": "center",
+        "valign": "middle",
+        "fontFamily": "DejaVu Sans",
+        "fontWeight": 600,
+        "direction": "vertical"
+      }
+    },
+    {
+      "id": "txt-legacy-caption",
+      "trackId": "track-c1",
+      "kind": "caption",
+      "name": "Legacy Caption",
+      "timelineStart": 0.0,
+      "duration": 4.0,
+      "text": {
+        "text": "Initial Subtitle",
+        "size": 36.0,
+        "color": "#ffffff",
+        "align": "center",
+        "bold": true,
+        "italic": true,
+        "fontFamily": "DejaVu Sans",
+        "shadow": { "dx": 4.0, "dy": 3.0, "blur": 5.0, "color": "#000000b8" },
+        "boxEnabled": false
+      },
+      "keyframes": {
+        "text.fontSize": [
+          { "id": "tkf-s0", "time": 0.0, "value": 36.0, "easing": "linear" },
+          { "id": "tkf-s1", "time": 2.0, "value": 54.0, "easing": "linear" }
+        ]
+      },
+      "colorKeyframes": {
+        "text.color": [
+          { "id": "tckf-0", "time": 0.0, "value": [1.0, 1.0, 1.0, 1.0], "easing": "linear" },
+          { "id": "tckf-1", "time": 2.0, "value": [0.98, 0.70, 0.53, 1.0], "easing": "linear" }
+        ]
+      },
+      "stepKeyframes": {
+        "text.content": [
+          { "id": "tskf-0", "time": 0.0, "value": "Initial Subtitle" },
+          { "id": "tskf-1", "time": 1.5, "value": "Updated Subtitle" }
+        ]
+      }
+    }
+  ],
+  "templates": [],
+  "createdAt": "2027-01-01T00:00:00Z",
+  "updatedAt": "2027-01-01T00:00:00Z"
+}
